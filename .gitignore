@@ -487,6 +487,7 @@ $RECYCLE.BIN/
 *.swp
 
 # Factory build output. The local package feed folder must exist, or restore fails with NU1301.
+!/artifacts/
 /artifacts/*
 !/artifacts/packages/
 /artifacts/packages/*
