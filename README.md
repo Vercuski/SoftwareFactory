@@ -41,7 +41,8 @@ Options after `--` go to `dotnet new`. `factory styles` lists them.
 | --- | --- |
 | `src/Factory.Sdk` | Shared build conventions as a NuGet package ([how to use it](src/Factory.Sdk/README.md)) |
 | `src/Factory.Cli` | The `factory` command |
-| `tests/Factory.Cli.Tests` | Tests for the command's argument parsing |
+| `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)) |
+| `tests` | Tests for the command's argument parsing and for the shared packages |
 | `eng/verify-templates.ps1` | Generates, builds and tests a service from each pinned template |
 | `docs/roadmap.md` | The phases and the known template gaps |
 
