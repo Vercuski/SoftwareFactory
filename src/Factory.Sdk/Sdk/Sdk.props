@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Factory.Sdk must come before Microsoft.NET.Sdk, which gives some of these properties, such as
+    TreatWarningsAsErrors, a default of its own. Sdk.targets turns the wrong order into an error.
+  -->
+  <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
+    <_FactorySdkImportedLate>true</_FactorySdkImportedLate>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)../buildTransitive/Factory.Sdk.props" />
+  <ItemGroup Condition="'$(MinVerSkip)' != 'true'">
+    <!-- A project SDK has no package dependencies, so MinVer is added here instead. -->
+    <PackageReference Include="MinVer" Version="$(FactoryMinVerVersion)" PrivateAssets="all" IsImplicitlyDefined="true" />
+  </ItemGroup>
+</Project>

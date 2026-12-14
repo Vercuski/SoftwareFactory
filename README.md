@@ -1,0 +1,57 @@
+# Software Factory
+
+Creates consistent, tested .NET 11 services from two architecture styles, and keeps their shared
+build conventions in one place.
+
+## Styles
+
+| Style | Architecture | Choose it when |
+| --- | --- | --- |
+| `vsca` | Vertical Slice + Clean Architecture | You want a focused API where each feature lives in one file |
+| `onion` | Onion Architecture with CQRS | You want strict layers, or API, Blazor and console hosts over one core |
+
+The templates are [Vertical Slice + Clean Architecture](https://www.nuget.org/packages/Vercuski.Vertical_Slice-Clean_Architecture.Templates/)
+and [Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/).
+Their versions are pinned in [src/Factory.Cli/templates.json](src/Factory.Cli/templates.json), and only there.
+
+The generated services do not use `Factory.Sdk` yet. That is part of Phase 1 in the [roadmap](docs/roadmap.md).
+
+## Create a service
+
+You need the .NET 11 SDK. Docker is needed only for the database tests. From this folder:
+
+```powershell
+dotnet pack Factory.slnx -c Release -o artifacts/packages
+dotnet tool install --global Factory.Cli --prerelease
+```
+
+Then, from any folder:
+
+```powershell
+factory styles
+factory new Orders --style vsca
+factory new Billing --style onion -o ./services/Billing -- --database PostgreSql --web true
+```
+
+Options after `--` go to `dotnet new`. `factory styles` lists them.
+
+## What is in here
+
+| Path | Contents |
+| --- | --- |
+| `src/Factory.Sdk` | Shared build conventions as a NuGet package ([how to use it](src/Factory.Sdk/README.md)) |
+| `src/Factory.Cli` | The `factory` command |
+| `tests/Factory.Cli.Tests` | Tests for the command's argument parsing |
+| `eng/verify-templates.ps1` | Generates, builds and tests a service from each pinned template |
+| `docs/roadmap.md` | The phases and the known template gaps |
+
+## Work on the factory
+
+```powershell
+dotnet build Factory.slnx
+dotnet test Factory.slnx
+./eng/verify-templates.ps1
+```
+
+Run the verify script after changing a pinned version. It reports `DOCKER` instead of `PASS` when
+database tests could not run. Package versions come from git tags such as `v0.1.0`.

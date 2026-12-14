@@ -1,0 +1,36 @@
+<Project>
+  <!--
+    MinVer warns (MINVER1001) outside a git working directory, and TreatWarningsAsErrors would turn
+    that into a failed build. It is the normal state of a new service before `git init`, so demote
+    the warning until a .git folder (or .git file, in a worktree) exists here or in any parent folder.
+  -->
+  <PropertyGroup>
+    <FactoryGitRoot Condition="'$(FactoryGitRoot)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</FactoryGitRoot>
+    <FactoryGitRoot Condition="'$(FactoryGitRoot)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git'))</FactoryGitRoot>
+    <MSBuildWarningsAsMessages Condition="'$(FactoryGitRoot)' == ''">$(MSBuildWarningsAsMessages);MINVER1001</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <!-- Build facts, readable at run time through AssemblyMetadataAttribute. -->
+  <PropertyGroup>
+    <ProjectKey Condition="'$(ProjectKey)' == ''">$(MSBuildProjectName)</ProjectKey>
+    <CompileTimestampUtc Condition="'$(CompileTimestampUtc)' == ''">$([System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))</CompileTimestampUtc>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>ProjectKey</_Parameter1>
+      <_Parameter2>$(ProjectKey)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>CompileTimestampUtc</_Parameter1>
+      <_Parameter2>$(CompileTimestampUtc)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(Configuration)' != ''">
+      <_Parameter1>Configuration</_Parameter1>
+      <_Parameter2>$(Configuration)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(EnvironmentName)' != ''">
+      <_Parameter1>EnvironmentName</_Parameter1>
+      <_Parameter2>$(EnvironmentName)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

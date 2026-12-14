@@ -1,0 +1,14 @@
+<Project>
+  <!-- The factory builds itself with the same conventions that it ships in Factory.Sdk. -->
+  <Import Project="$(MSBuildThisFileDirectory)src/Factory.Sdk/buildTransitive/Factory.Sdk.props" />
+  <PropertyGroup>
+    <ProjectKey>SoftwareFactory</ProjectKey>
+    <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>
+    <Authors>Scott Vercuski</Authors>
+    <RepositoryUrl>https://github.com/Vercuski/SoftwareFactory</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

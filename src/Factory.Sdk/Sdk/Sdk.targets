@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../buildTransitive/Factory.Sdk.targets" />
+  <Target Name="_FactoryCheckSdkOrder" BeforeTargets="Restore;CollectPackageReferences;BeforeBuild" Condition="'$(_FactorySdkImportedLate)' == 'true'">
+    <Error Code="FACTORY001" Text="Factory.Sdk must come before Microsoft.NET.Sdk: &lt;Project Sdk=&quot;Factory.Sdk/VERSION;Microsoft.NET.Sdk&quot;&gt;." />
+  </Target>
+</Project>

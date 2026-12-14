@@ -1,0 +1,35 @@
+{
+  "styles": [
+    {
+      "key": "vsca",
+      "name": "Vertical Slice + Clean Architecture",
+      "description": "Minimal API with one file per feature slice, on Clean Architecture Domain and Infrastructure layers.",
+      "packageId": "Vercuski.Vertical_Slice-Clean_Architecture.Templates",
+      "version": "3.0.0.1",
+      "shortName": "vsca",
+      "options": [
+        { "name": "--data-access", "values": "EfCore|Dapper", "default": "EfCore" },
+        { "name": "--database", "values": "SqlServer|PostgreSql|MySql", "default": "SqlServer" }
+      ]
+    },
+    {
+      "key": "onion",
+      "name": "Onion Architecture (CQRS)",
+      "description": "Layered solution with a CQRS dispatcher and a choice of API, Blazor and console hosts.",
+      "packageId": "Vercuski.OnionArch.Templates",
+      "version": "3.0.2",
+      "shortName": "onionarch",
+      "options": [
+        { "name": "--api", "values": "true|false", "default": "true" },
+        { "name": "--web", "values": "true|false", "default": "false" },
+        { "name": "--console", "values": "true|false", "default": "false" },
+        { "name": "--database", "values": "SqlServer|PostgreSql|MySql|All", "default": "SqlServer" },
+        { "name": "--data-access", "values": "EfCore|Dapper|Both", "default": "Both" },
+        { "name": "--samples", "values": "true|false", "default": "true" },
+        { "name": "--tests", "values": "true|false", "default": "true" },
+        { "name": "--docker", "values": "true|false", "default": "true" },
+        { "name": "--quality-tooling", "values": "true|false", "default": "false" }
+      ]
+    }
+  ]
+}

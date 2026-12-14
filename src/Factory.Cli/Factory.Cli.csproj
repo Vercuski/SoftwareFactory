@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>Factory.Cli</PackageId>
+    <ToolCommandName>factory</ToolCommandName>
+    <RollForward>Major</RollForward>
+    <Description>Creates new .NET services from the software factory's architecture templates.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="templates.json" LogicalName="templates.json" />
+    <InternalsVisibleTo Include="Factory.Cli.Tests" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

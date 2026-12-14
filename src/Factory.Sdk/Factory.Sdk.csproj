@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- netstandard2.0 only so that the MinVer dependency applies whatever framework a consumer targets. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <PackageId>Factory.Sdk</PackageId>
+    <Description>Shared MSBuild conventions for services created by the software factory. Contains no assemblies.</Description>
+    <PackageType>Dependency;MSBuildSdk</PackageType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- NU5128: the package has a dependency group but, on purpose, no lib folder. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Flows MinVer, including its build assets, to projects that reference Factory.Sdk as a package. -->
+    <PackageReference Update="MinVer" PrivateAssets="none" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive/**" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="Sdk/**" Pack="true" PackagePath="Sdk/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

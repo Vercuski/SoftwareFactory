@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    Conventions shared by every factory service. Each value is set only when it is still empty, so
+    Directory.Build.props, the project file or the command line (-p:Name=Value) always wins.
+
+    TargetFramework applies only when Factory.Sdk is used as a project SDK (see Sdk/Sdk.props) or is
+    imported directly. NuGet needs the framework before it can restore a PackageReference, so a
+    project that references the package that way must declare TargetFramework itself.
+  -->
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == '' And '$(TargetFrameworks)' == ''">net11.0</TargetFramework>
+    <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>
+    <ImplicitUsings Condition="'$(ImplicitUsings)' == ''">enable</ImplicitUsings>
+    <TreatWarningsAsErrors Condition="'$(TreatWarningsAsErrors)' == ''">true</TreatWarningsAsErrors>
+    <AnalysisLevel Condition="'$(AnalysisLevel)' == ''">latest-recommended</AnalysisLevel>
+    <DisableTransitiveProjectReferences Condition="'$(DisableTransitiveProjectReferences)' == ''">true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <!-- Versions come from git tags such as v1.4.0 (https://github.com/adamralph/minver). -->
+  <PropertyGroup>
+    <FactoryMinVerVersion Condition="'$(FactoryMinVerVersion)' == ''">8.0.0</FactoryMinVerVersion>
+    <MinVerTagPrefix Condition="'$(MinVerTagPrefix)' == ''">v</MinVerTagPrefix>
+  </PropertyGroup>
+</Project>
