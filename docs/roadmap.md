@@ -3,7 +3,7 @@
 | Phase | Goal | Status |
 | --- | --- | --- |
 | 0. Foundations | This repository: shared SDK, CLI, template verification, CI | Done |
-| 1. Harden both templates | Close the gaps below in the two template repositories | Next |
+| 1. Harden both templates | Close the gaps below in the two template repositories | In progress |
 | 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | |
 | 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | |
 | 4. Agent layer | AI agents that add features inside the factory's guardrails | |
@@ -11,12 +11,16 @@
 
 ## Phase 1: known template gaps
 
+The items ticked off here shipped in vsca 3.0.1.1 and Onion 3.0.4 or earlier.
+
 - [x] The Onion pack shipped a stray `.sonarqube` folder into generated solutions. Version 3.0.1 has it
-  (153 files); 3.0.2, the version pinned here, does not. An explicit exclude in `template.json` would
+  (153 files); 3.0.2 and later do not. An explicit exclude in `template.json` would
   stop it coming back.
-- [ ] Both package and template descriptions say .NET 10, but the projects target `net11.0`.
-- [ ] `NetArchTest.Rules` 1.3.2 is unmaintained. Move to `NetArchTest.eNhancedEdition` or ArchUnitNET.
-- [ ] No Central Package Management.
+- [x] Both package and template descriptions said .NET 10, but the projects target `net11.0`.
+- [x] `NetArchTest.Rules` 1.3.2 is unmaintained. Replaced by `NetArchTest.eNhancedEdition`.
+- [x] No Central Package Management. Generated solutions now have `Directory.Packages.props`.
+- [x] Solutions with only Dapper on SQL Server did not build, because `Microsoft.Data.SqlClient` 8.0.0 brought in a
+  vulnerable `Microsoft.Bcl.Cryptography` (GHSA-jhxf-6qff-p2jg). The patched version is now pinned.
 - [ ] No Aspire AppHost, ServiceDefaults or OpenTelemetry.
 - [ ] Duplicated infrastructure code in both templates: correlation IDs, versioning, health checks,
   connection factories, database providers and the `Entity` base class. Move it to shared packages.
