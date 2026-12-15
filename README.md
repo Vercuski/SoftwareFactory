@@ -35,6 +35,9 @@ factory new Billing --style onion -o ./services/Billing -- --database PostgreSql
 
 Options after `--` go to `dotnet new`. `factory styles` lists them.
 
+With `--aspire true`, the solution gets a .NET Aspire AppHost, which starts the databases and the app together
+with a dashboard (this needs Docker), and OpenTelemetry. It is off by default.
+
 ## What is in here
 
 | Path | Contents |
