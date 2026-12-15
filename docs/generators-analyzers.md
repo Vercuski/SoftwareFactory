@@ -9,9 +9,10 @@ Two packages move work from run time and test time to compile time:
 
 Both are Roslyn components (`netstandard2.0`, packed under `analyzers/dotnet/cs`), so they add no run-time
 dependency. They work with the .NET 9.0.300 SDK and later (Roslyn 4.14). `samples/Factory.Sample` uses both in
-one app, with both template shapes and no hand-written wiring.
+one app, with both template shapes and no hand-written wiring. Both templates use them with
+`--source-generators true` (see [In the templates](#in-the-templates)).
 
-## What the templates wire by hand or by reflection today
+## What the templates wire by hand or by reflection without the option
 
 | Template | Where | How | Replaced by |
 | --- | --- | --- | --- |
@@ -131,7 +132,8 @@ to switch its rule off.
 | `vbb_required_suffixes` | `IEndpoint: Endpoint, ISliceHandler: Handler, IRequestHandler: Handler, AbstractValidator: Validator` | The name suffix of each type's implementations |
 | `vbb_handler_ports` | `ICommandHandler: ICommandDbContext \| IBulkCommandDbContext \| *CommandRepository, IQueryHandler: IQueryDbContext \| *QueryRepository` | The ports, with `*` as a wildcard, that a handler must take in a constructor |
 
-The defaults match both templates' shapes. The layers differ between them, so each template would set its own:
+The defaults match both templates' shapes. The layers differ between them, so each template sets its own in the
+`.editorconfig` it ships with `--source-generators true`:
 
 ```ini
 # Vertical Slice + Clean Architecture
@@ -199,17 +201,22 @@ rules. A query handler that takes a command port is reported too, which keeps th
 - `eng/verify-analyzers.ps1`: builds `eng/violations`, which breaks every rule on purpose in both shapes, from
   the command line, and checks that each diagnostic appears on the marked line and nowhere else.
 
-## Adopting them in the templates (a later round)
+## In the templates
 
-Behind an opt-in option, as with `--shared-packages` (for example `--source-generators true`, off by default):
+Both templates adopt the packages behind an opt-in option, `--source-generators true` (off by default; vsca
+3.3.0.2 and Onion 3.3.1), which combines with `--aspire` and `--shared-packages`:
 
-- **vsca:** reference both packages; make `SliceInfrastructure` `partial` and replace the body of `AddSlices`
-  with the three `[RegisterImplementations]` attributes. `Program.cs` and the slices do not change, and
-  `MapSlices` stays as it is. Add the vsca `.editorconfig` block above. The architecture tests stay: they also
-  check compiled dependencies that the analyzers do not see, such as package references.
-- **Onion:** reference both packages; make `Sender` `partial` and replace its reflection with the
-  `[GenerateDispatch]` method; replace `AddRequestHandlers(Assembly)` with a `[RegisterImplementations]` method.
-  The `LoggingBehavior<,>` registration stays. Add the Onion `.editorconfig` block above. The custom Cecil rules
-  can stay as a second line of defence or go.
-- With the option off, generated output stays identical to today's, checked the same way as for
-  `--shared-packages`.
+- **vsca:** the API, Domain and Infrastructure reference the analyzers, and the API the generators.
+  `SliceRegistration` is `partial`, and `AddSlices()` comes from three `[RegisterImplementations]` attributes, so it
+  no longer takes an assembly. `MapSlices` is unchanged.
+- **Onion:** every project except the tests references the analyzers, and Application the generators. `Sender`
+  is `partial` and dispatches through a `[GenerateDispatch]` method, and `AddRequestHandlers()` is a
+  `[RegisterImplementations]` method. The `LoggingBehavior<,>` registration is unchanged. With the option on,
+  `Send(null)` throws `ArgumentNullException`.
+- Each ships its `.editorconfig` block from above, only with the option on.
+- The architecture tests stay in both, Onion's custom Cecil rules included: they also check compiled dependencies
+  that the analyzers do not see, such as a project or package reference that no code uses yet.
+- With the option off, the generated output is identical to the previous version's. Each template's
+  `verify-template.sh` plants one violation of each rule in a generated solution and requires every diagnostic,
+  and this repository's `eng/verify-templates.ps1` builds and tests each style with the option on, alone and
+  with `--aspire` and `--shared-packages`.
