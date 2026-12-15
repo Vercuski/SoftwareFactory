@@ -1,0 +1,45 @@
+<Project>
+  <!--
+    Shared by the Roslyn components (generators, analyzers, code fixes). They load into the compiler and the IDE,
+    so they target netstandard2.0, reference the oldest Roslyn they need, and ship as analyzers in their package
+    instead of as a library.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- Nothing to put in a symbols package: the PDB is embedded in the analyzer assembly instead. -->
+    <IncludeSymbols>false</IncludeSymbols>
+    <DebugType>embedded</DebugType>
+    <!-- The analyzer assemblies are not a library API, so there is nothing for package validation to compare. -->
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Polyfills.cs" Link="Shared/Polyfills.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)EquatableArray.cs" Link="Shared/EquatableArray.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)HelpLinks.cs" Link="Shared/HelpLinks.cs" />
+  </ItemGroup>
+  <!-- Packs this assembly, and any listed in AnalyzerAssemblyProject, under analyzers/dotnet/cs. -->
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddAnalyzerAssembliesToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <Target Name="AddAnalyzerAssembliesToPackage">
+    <MSBuild Projects="@(AnalyzerAssemblyProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AdditionalAnalyzerAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="analyzers/dotnet/cs" />
+      <TfmSpecificPackageFile Include="@(_AdditionalAnalyzerAssembly)" PackagePath="analyzers/dotnet/cs" />
+    </ItemGroup>
+  </Target>
+</Project>

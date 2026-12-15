@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The Phase 2 exit gate: one app with both template shapes (vertical slices under Api/Features, onion
+    requests and handlers under Application), wired by the generators with no hand-written registration and no
+    reflection scan, and checked by the analyzers as it builds.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- The web SDK asks for a warning when "dotnet pack Factory.slnx" reaches a project that is not packed. -->
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+    <RootNamespace>Factory.Sample</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Domain/Vercuski.BuildingBlocks.Domain.csproj" />
+    <!-- Referenced the way the packages are consumed: as analyzers, not as libraries. -->
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Generators/Vercuski.BuildingBlocks.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Factory.Sample.Tests" />
+  </ItemGroup>
+</Project>

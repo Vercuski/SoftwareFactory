@@ -4,15 +4,23 @@
     <Project Path="src/Factory.Sdk/Factory.Sdk.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" />
+    <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.CodeFixes/Vercuski.BuildingBlocks.Analyzers.CodeFixes.csproj" />
     <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.AspNetCore/Vercuski.BuildingBlocks.AspNetCore.csproj" />
     <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Data/Vercuski.BuildingBlocks.Data.csproj" />
     <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Data.MySql/Vercuski.BuildingBlocks.Data.MySql.csproj" />
     <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Data.PostgreSql/Vercuski.BuildingBlocks.Data.PostgreSql.csproj" />
     <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Data.SqlServer/Vercuski.BuildingBlocks.Data.SqlServer.csproj" />
     <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Domain/Vercuski.BuildingBlocks.Domain.csproj" />
+    <Project Path="src/BuildingBlocks/Vercuski.BuildingBlocks.Generators/Vercuski.BuildingBlocks.Generators.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Factory.Sample/Factory.Sample.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Factory.Cli.Tests/Factory.Cli.Tests.csproj" />
+    <Project Path="tests/Factory.Sample.Tests/Factory.Sample.Tests.csproj" />
+    <Project Path="tests/Vercuski.BuildingBlocks.Roslyn.Tests/Vercuski.BuildingBlocks.Roslyn.Tests.csproj" />
     <Project Path="tests/Vercuski.BuildingBlocks.Tests/Vercuski.BuildingBlocks.Tests.csproj" />
   </Folder>
 </Solution>

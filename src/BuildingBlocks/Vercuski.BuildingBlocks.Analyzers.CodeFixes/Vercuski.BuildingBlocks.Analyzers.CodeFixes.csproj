@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Roslyn/Roslyn.props" />
+  <!--
+    Code fixes need Microsoft.CodeAnalysis.Workspaces, which the command-line compiler does not load, so they live
+    in their own assembly. This project builds the Vercuski.BuildingBlocks.Analyzers package, with both assemblies.
+  -->
+  <PropertyGroup>
+    <PackageId>Vercuski.BuildingBlocks.Analyzers</PackageId>
+    <Description>Roslyn analyzers, with code fixes, that report architecture rule violations as the code is written: layer dependency direction, forbidden namespaces per layer, vertical slice isolation, sealed and named implementations, and handlers that depend on ports. Configured in .editorconfig.</Description>
+    <PackageTags>$(PackageTags);analyzers;roslyn;architecture</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" />
+    <AnalyzerAssemblyProject Include="../Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" />
+  </ItemGroup>
+</Project>

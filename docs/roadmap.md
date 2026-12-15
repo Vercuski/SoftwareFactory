@@ -4,10 +4,19 @@
 | --- | --- | --- |
 | 0. Foundations | This repository: shared SDK, CLI, template verification, CI | Done |
 | 1. Harden both templates | Close the gaps below in the two template repositories | Done |
-| 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | |
+| 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | Built; template adoption next |
 | 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | |
 | 4. Agent layer | AI agents that add features inside the factory's guardrails | |
 | 5. Portal (optional) | Self-service catalog for creating and finding services | |
+
+## Phase 2: generators and analyzers
+
+- [x] `Vercuski.BuildingBlocks.Generators`: compile-time service registration and a reflection-free request
+  dispatcher, both opt-in per method ([details](generators-analyzers.md)).
+- [x] `Vercuski.BuildingBlocks.Analyzers`: VBB1001 to VBB1007, with code fixes for sealing and naming,
+  configured in `.editorconfig`.
+- [x] `samples/Factory.Sample` uses both template shapes with no hand-written registration or reflection scan.
+- [ ] Publish both packages, then add an opt-in option to each template that uses them.
 
 ## Phase 1: known template gaps
 

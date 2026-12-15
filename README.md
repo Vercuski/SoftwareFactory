@@ -48,9 +48,11 @@ NuGet packages instead of a copy of that code. It is off by default, and it comb
 | --- | --- |
 | `src/Factory.Sdk` | Shared build conventions as a NuGet package ([how to use it](src/Factory.Sdk/README.md)) |
 | `src/Factory.Cli` | The `factory` command |
-| `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)) |
-| `tests` | Tests for the command's argument parsing and for the shared packages |
+| `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)), including the [generators and analyzers](docs/generators-analyzers.md) |
+| `samples/Factory.Sample` | One app with both template shapes, wired by the generators and checked by the analyzers |
+| `tests` | Tests for the command's argument parsing, the shared packages, the generators and analyzers, and the sample |
 | `eng/verify-templates.ps1` | Generates, builds and tests services from each pinned template, with and without Aspire and the shared packages |
+| `eng/verify-analyzers.ps1` | Builds `eng/violations`, which breaks every analyzer and generator rule on purpose, and checks each one is reported |
 | `docs/roadmap.md` | The phases and the known template gaps |
 
 ## Work on the factory
@@ -59,6 +61,7 @@ NuGet packages instead of a copy of that code. It is off by default, and it comb
 dotnet build Factory.slnx
 dotnet test Factory.slnx
 ./eng/verify-templates.ps1
+./eng/verify-analyzers.ps1
 ```
 
 Run the verify script after changing a pinned version. It reports `DOCKER` instead of `PASS` when

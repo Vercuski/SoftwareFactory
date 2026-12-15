@@ -1,0 +1,5 @@
+# The architecture rules for the sample. Dependencies point inwards: Domain, then Application, then
+# Infrastructure (which implements the Application ports), then Api. The other rules keep their defaults.
+[*.cs]
+vbb_layers = Domain > Application > Infrastructure > Api
+vbb_forbidden_namespaces = Domain: Microsoft.AspNetCore | FluentValidation, Application: Microsoft.AspNetCore

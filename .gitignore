@@ -492,3 +492,6 @@ $RECYCLE.BIN/
 !/artifacts/packages/
 /artifacts/packages/*
 !/artifacts/packages/.gitkeep
+
+# Snapshot test output waiting for review
+*.received.cs
