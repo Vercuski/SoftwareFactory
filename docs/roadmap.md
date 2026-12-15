@@ -5,7 +5,7 @@
 | 0. Foundations | This repository: shared SDK, CLI, template verification, CI | Done |
 | 1. Harden both templates | Close the gaps below in the two template repositories | Done |
 | 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | Done |
-| 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | Workflows built; `--ci github` in the templates, waiting for the v1.0.0 tag |
+| 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | Done (the factory release tag `v1.0.0` is still to be made) |
 | 4. Agent layer | AI agents that add features inside the factory's guardrails | |
 | 5. Portal (optional) | Self-service catalog for creating and finding services | |
 
@@ -20,7 +20,9 @@
   workflow runs it and the other two workflows on `samples/Factory.Sample`.
 - [x] `--ci github` in both templates: a caller workflow pinned to a factory release, a compose file with the
   database, and a README for the environments ([details](delivery-pipeline.md#in-the-templates---ci-github)).
-- [ ] Tag the factory release `v1.0.0` that the templates' pipelines pin, then publish the templates and pin them.
+- [x] Both templates are published with `--ci github` (vsca 3.4.0.1, Onion 4.0.1) and pinned here.
+- [ ] Tag the factory release `v1.0.0` that the templates' pipelines pin. Until then a generated pipeline cannot
+  resolve its `uses:` lines.
 
 ## Phase 2: generators and analyzers
 
