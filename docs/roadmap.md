@@ -11,7 +11,7 @@
 
 ## Phase 1: known template gaps
 
-The items ticked off here shipped in vsca 3.0.1.1 and Onion 3.0.4 or earlier.
+The items ticked off here shipped in vsca 3.1.0.1 and Onion 3.1.1 or earlier.
 
 - [x] The Onion pack shipped a stray `.sonarqube` folder into generated solutions. Version 3.0.1 has it
   (153 files); 3.0.2 and later do not. An explicit exclude in `template.json` would
@@ -21,7 +21,7 @@ The items ticked off here shipped in vsca 3.0.1.1 and Onion 3.0.4 or earlier.
 - [x] No Central Package Management. Generated solutions now have `Directory.Packages.props`.
 - [x] Solutions with only Dapper on SQL Server did not build, because `Microsoft.Data.SqlClient` 8.0.0 brought in a
   vulnerable `Microsoft.Bcl.Cryptography` (GHSA-jhxf-6qff-p2jg). The patched version is now pinned.
-- [ ] No Aspire AppHost, ServiceDefaults or OpenTelemetry.
+- [x] No Aspire AppHost, ServiceDefaults or OpenTelemetry. Both templates now add them with `--aspire true`.
 - [ ] Duplicated infrastructure code in both templates: correlation IDs, versioning, health checks,
   connection factories, database providers and the `Entity` base class. Move it to shared packages.
 - [ ] Neither template uses `Factory.Sdk` yet. Adopting it replaces most of each `Directory.Build.props`.

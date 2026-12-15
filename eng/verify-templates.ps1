@@ -2,13 +2,15 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Generates a service from each pinned template with default options, then builds and tests it.
+    Generates services from each pinned template, with default options and with Aspire, then builds and tests them.
 .DESCRIPTION
     Versions come from src/Factory.Cli/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
 
     Tests that need Docker and could not run, because they failed or skipped themselves, are
     reported as DOCKER and never as PASS.
+
+    The Aspire AppHost is built but not started; the template repositories' own CI starts it.
 
     Exit codes: 0 everything passed, 1 something failed, 2 only Docker tests could not run.
 .PARAMETER Style
@@ -69,28 +71,35 @@ New-Item -ItemType Directory -Force $verify, $logs | Out-Null
 '<Project />' | Set-Content (Join-Path $verify 'Directory.Packages.props')
 'root = true' | Set-Content (Join-Path $verify '.editorconfig')
 
-$summary = foreach ($item in $styles) {
-    Write-Host "`n=== $($item.key): $($item.packageId) $($item.version) ==="
-    $output = Join-Path $verify $item.key
-    $results = Join-Path $logs "$($item.key)-results"
+$cases = foreach ($item in $styles) {
+    [pscustomobject]@{ Key = $item.key; Item = $item; Options = @() }
+    [pscustomobject]@{ Key = "$($item.key)-aspire"; Item = $item; Options = @('--aspire', 'true') }
+}
+
+$summary = foreach ($case in $cases) {
+    $item = $case.Item
+    Write-Host "`n=== $($case.Key): $($item.packageId) $($item.version) ==="
+    $output = Join-Path $verify $case.Key
+    $results = Join-Path $logs "$($case.Key)-results"
     $name = 'Verify' + $item.key.Substring(0, 1).ToUpperInvariant() + $item.key.Substring(1)
     $tests = [pscustomobject]@{ Passed = 0; NotPassed = @() }
     $status = 'FAIL'
     $detail = ''
 
-    if (-not (Invoke-Step (Join-Path $logs "$($item.key)-install.log") @(
-                'new', 'install', "$($item.packageId)@$($item.version)", '--debug:custom-hive', $hive))) {
+    # --force, because the second case of a style finds the template already installed.
+    if (-not (Invoke-Step (Join-Path $logs "$($case.Key)-install.log") @(
+                'new', 'install', "$($item.packageId)@$($item.version)", '--force', '--debug:custom-hive', $hive))) {
         $detail = 'template install failed'
     }
-    elseif (-not (Invoke-Step (Join-Path $logs "$($item.key)-new.log") @(
-                'new', $item.shortName, '--name', $name, '--output', $output, '--debug:custom-hive', $hive))) {
+    elseif (-not (Invoke-Step (Join-Path $logs "$($case.Key)-new.log") (@(
+                'new', $item.shortName, '--name', $name, '--output', $output, '--debug:custom-hive', $hive) + $case.Options))) {
         $detail = 'dotnet new failed'
     }
-    elseif (-not (Invoke-Step (Join-Path $logs "$($item.key)-build.log") @('build', $output, '-nologo'))) {
+    elseif (-not (Invoke-Step (Join-Path $logs "$($case.Key)-build.log") @('build', $output, '-nologo'))) {
         $detail = 'build failed'
     }
     else {
-        $testsOk = Invoke-Step (Join-Path $logs "$($item.key)-test.log") @(
+        $testsOk = Invoke-Step (Join-Path $logs "$($case.Key)-test.log") @(
             'test', $output, '--no-build', '--logger', 'trx', '--results-directory', $results)
         $tests = Read-TestResults $results
         $docker = @($tests.NotPassed | Where-Object Docker)
@@ -106,13 +115,13 @@ $summary = foreach ($item in $styles) {
     }
 
     [pscustomobject]@{
-        Style = $item.key; Version = $item.version; Status = $status; Detail = $detail; NotPassed = $tests.NotPassed
+        Case = $case.Key; Version = $item.version; Status = $status; Detail = $detail; NotPassed = $tests.NotPassed
     }
 }
 
 Write-Host "`n=== Summary ==="
 foreach ($row in $summary) {
-    Write-Host ('{0,-7} {1,-6} {2,-8} {3}' -f $row.Status, $row.Style, $row.Version, $row.Detail)
+    Write-Host ('{0,-7} {1,-12} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
     foreach ($test in $row.NotPassed) {
         $kind = $test.Docker ? 'docker' : $test.Skipped ? 'skipped' : 'failed'
         Write-Host "          [$kind] $($test.Name): $($test.Reason)"
