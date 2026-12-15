@@ -56,3 +56,7 @@ dotnet test Factory.slnx
 
 Run the verify script after changing a pinned version. It reports `DOCKER` instead of `PASS` when
 database tests could not run. Package versions come from git tags such as `v0.1.0`.
+
+## License
+
+[MIT](LICENSE)
