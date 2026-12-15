@@ -68,6 +68,7 @@ runs on every build, so an advisory published after a merge fails the next build
 | `container-family` | (none) | A base image family, such as `noble-chiseled` |
 | `severity` | `CRITICAL,HIGH` | The severities that fail the scan |
 | `ignore-unfixed` | `true` | Do not fail on vulnerabilities that have no fixed version yet |
+| `trivyignore-file` | `.trivyignore`, if the repository has one | Time-boxed exceptions to the scan (see below) |
 
 | Output | Meaning |
 | --- | --- |
@@ -82,6 +83,28 @@ work for local builds). The assemblies are built deterministically (`ContinuousI
 but the image digest is not guaranteed to be the same for two builds of one commit: deploy and attest by the pushed
 digest or the `sha-` tag, not by rebuilding. Attestations can be
 checked with `gh attestation verify oci://ghcr.io/acme/orders-api:sha-... --owner acme`.
+
+### Exceptions to the image scan
+
+Sometimes a vulnerability with a fix is in a base image that has not been rebuilt yet, and every image built on it
+fails the scan until it is. An exception can be added to the repository's `.trivyignore`, under these rules:
+
+- **One vulnerability per entry**, by its ID. Never raise `severity`, turn off `ignore-unfixed` checks or skip the
+  scan instead.
+- **Always an expiry date**: `CVE-2026-136270 exp:2027-01-14`. After it, Trivy reports the vulnerability again and
+  the scan fails, so the exception is looked at again instead of being forgotten. 30 days is the default.
+- **Always a justification** in a comment above the entry: where the vulnerability is, why it cannot be fixed in the
+  repository, what will fix it, and the date the entry was added.
+- The scan step lists the ignored IDs in its log, so a reviewer sees them on every run.
+
+```
+# glibc 2.43-2ubuntu2.7 in Microsoft's base image mcr.microsoft.com/dotnet/aspnet:11.0 (fixed in 2.43-2ubuntu2.8).
+# Not in our code or packages: it goes away when Microsoft rebuilds the base image. Added 2026-12-15.
+CVE-2026-136270 exp:2027-01-14
+```
+
+This repository's own [`.trivyignore`](../.trivyignore) holds that entry for the sample's image. A service
+repository keeps its own file: the factory's exceptions never apply to it.
 
 ## deploy-compose.yml
 

@@ -50,6 +50,12 @@ on:
         description: Do not fail on vulnerabilities that have no fixed version yet.
         type: boolean
         default: true
+      trivyignore-file:
+        description: >-
+          A Trivy ignore file in the caller's repository, for time-boxed exceptions (each entry with an exp: date
+          and a justification; see docs/delivery-pipeline.md). Empty uses .trivyignore when the repository has one.
+        type: string
+        default: ''
       runs-on:
         type: string
         default: ubuntu-latest
@@ -152,6 +158,22 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
+      - name: Find the Trivy ignore file
+        id: trivyignore
+        env:
+          IGNORE_FILE: ${{ inputs.trivyignore-file }}
+        run: |
+          if [ -n "$IGNORE_FILE" ]; then
+            [ -f "$IGNORE_FILE" ] || { echo "::error::trivyignore-file $IGNORE_FILE does not exist."; exit 1; }
+          elif [ -f .trivyignore ]; then
+            IGNORE_FILE=.trivyignore
+          fi
+          if [ -n "$IGNORE_FILE" ]; then
+            echo "Ignored vulnerabilities ($IGNORE_FILE):"
+            grep -vE '^[[:space:]]*(#|$)' "$IGNORE_FILE" || true
+          fi
+          echo "file=$IGNORE_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Vulnerability scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -159,6 +181,7 @@ jobs:
           format: table
           severity: ${{ inputs.severity }}
           ignore-unfixed: ${{ inputs.ignore-unfixed }}
+          trivyignores: ${{ steps.trivyignore.outputs.file }}
           vuln-type: os,library
           exit-code: '1'
 

@@ -1,0 +1,6 @@
+# Vulnerabilities the image scan (container.yml) does not fail on. Every entry needs a justification and an
+# exp: date, after which Trivy reports it again and the scan fails. See docs/delivery-pipeline.md.
+
+# glibc 2.43-2ubuntu2.7 in Microsoft's base image mcr.microsoft.com/dotnet/aspnet:11.0 (fixed in 2.43-2ubuntu2.8).
+# Not in our code or packages: it goes away when Microsoft rebuilds the base image. Added 2026-12-15.
+CVE-2026-136270 exp:2027-01-14

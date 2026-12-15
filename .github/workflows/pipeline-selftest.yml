@@ -12,6 +12,7 @@ on:
       - '.github/workflows/pipeline-selftest.yml'
       - 'eng/verify-deploy-compose.sh'
       - 'eng/workflow-step.py'
+      - '.trivyignore'
       - 'samples/**'
   push:
     branches: [main]
@@ -22,6 +23,7 @@ on:
       - '.github/workflows/pipeline-selftest.yml'
       - 'eng/verify-deploy-compose.sh'
       - 'eng/workflow-step.py'
+      - '.trivyignore'
       - 'samples/**'
   workflow_dispatch:
 
