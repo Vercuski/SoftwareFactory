@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Roslyn/Roslyn.props" />
+  <PropertyGroup>
+    <Description>Source generators that replace reflection-based wiring: compile-time service registration and a reflection-free request dispatcher. Each one does nothing until a partial method opts in with its attribute.</Description>
+    <PackageTags>$(PackageTags);source-generator;roslyn</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

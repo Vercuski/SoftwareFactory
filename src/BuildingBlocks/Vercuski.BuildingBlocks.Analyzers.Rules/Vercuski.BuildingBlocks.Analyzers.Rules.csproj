@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Roslyn/Roslyn.props" />
+  <!--
+    The analyzers. Packed by Vercuski.BuildingBlocks.Analyzers.CodeFixes, which builds the
+    Vercuski.BuildingBlocks.Analyzers package with both assemblies; the project name differs from the package ID
+    so that NuGet can tell them apart.
+  -->
+  <PropertyGroup>
+    <AssemblyName>Vercuski.BuildingBlocks.Analyzers</AssemblyName>
+    <RootNamespace>Vercuski.BuildingBlocks.Analyzers</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

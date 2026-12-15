@@ -44,6 +44,10 @@ jobs:
           path: artifacts/packages/Vercuski.BuildingBlocks.*
           if-no-files-found: error
 
+      - name: Verify analyzers
+        shell: pwsh
+        run: ./eng/verify-analyzers.ps1
+
       # ubuntu-latest has Docker, so the Testcontainers tests run here too.
       - name: Verify templates
         shell: pwsh

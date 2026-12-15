@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The compilations under test reference this runtime's assemblies, ASP.NET Core and DI included. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Snapshots are reviewed copies of generated code, read by the tests, not compiled into them. -->
+    <Compile Remove="Snapshots/**" />
+    <None Include="Snapshots/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.CodeFixes/Vercuski.BuildingBlocks.Analyzers.CodeFixes.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Generators/Vercuski.BuildingBlocks.Generators.csproj" />
+  </ItemGroup>
+</Project>

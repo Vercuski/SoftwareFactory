@@ -1,0 +1,6 @@
+root = true
+
+[*.cs]
+vbb_layers = Domain > Application > Infrastructure > Api
+vbb_forbidden_namespaces = Domain: Microsoft.AspNetCore, Application: Microsoft.AspNetCore
+
