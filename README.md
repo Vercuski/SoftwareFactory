@@ -38,6 +38,10 @@ Options after `--` go to `dotnet new`. `factory styles` lists them.
 With `--aspire true`, the solution gets a .NET Aspire AppHost, which starts the databases and the app together
 with a dashboard (this needs Docker), and OpenTelemetry. It is off by default.
 
+With `--shared-packages true`, the solution takes its correlation IDs, versioning, health check response,
+database connections and `Entity` base class from the [Vercuski.BuildingBlocks.*](docs/building-blocks.md)
+NuGet packages instead of a copy of that code. It is off by default, and it combines with `--aspire true`.
+
 ## What is in here
 
 | Path | Contents |
@@ -46,7 +50,7 @@ with a dashboard (this needs Docker), and OpenTelemetry. It is off by default.
 | `src/Factory.Cli` | The `factory` command |
 | `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)) |
 | `tests` | Tests for the command's argument parsing and for the shared packages |
-| `eng/verify-templates.ps1` | Generates, builds and tests a service from each pinned template |
+| `eng/verify-templates.ps1` | Generates, builds and tests services from each pinned template, with and without Aspire and the shared packages |
 | `docs/roadmap.md` | The phases and the known template gaps |
 
 ## Work on the factory

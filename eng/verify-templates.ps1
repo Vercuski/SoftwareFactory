@@ -2,7 +2,8 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Generates services from each pinned template, with default options and with Aspire, then builds and tests them.
+    Generates services from each pinned template, with default options, with Aspire, with the shared packages,
+    and with both, then builds and tests them.
 .DESCRIPTION
     Versions come from src/Factory.Cli/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
@@ -74,6 +75,10 @@ New-Item -ItemType Directory -Force $verify, $logs | Out-Null
 $cases = foreach ($item in $styles) {
     [pscustomobject]@{ Key = $item.key; Item = $item; Options = @() }
     [pscustomobject]@{ Key = "$($item.key)-aspire"; Item = $item; Options = @('--aspire', 'true') }
+    [pscustomobject]@{ Key = "$($item.key)-shared"; Item = $item; Options = @('--shared-packages', 'true') }
+    [pscustomobject]@{
+        Key = "$($item.key)-shared-aspire"; Item = $item; Options = @('--shared-packages', 'true', '--aspire', 'true')
+    }
 }
 
 $summary = foreach ($case in $cases) {
@@ -86,7 +91,7 @@ $summary = foreach ($case in $cases) {
     $status = 'FAIL'
     $detail = ''
 
-    # --force, because the second case of a style finds the template already installed.
+    # --force, because the later cases of a style find the template already installed.
     if (-not (Invoke-Step (Join-Path $logs "$($case.Key)-install.log") @(
                 'new', 'install', "$($item.packageId)@$($item.version)", '--force', '--debug:custom-hive', $hive))) {
         $detail = 'template install failed'
@@ -121,7 +126,7 @@ $summary = foreach ($case in $cases) {
 
 Write-Host "`n=== Summary ==="
 foreach ($row in $summary) {
-    Write-Host ('{0,-7} {1,-12} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
+    Write-Host ('{0,-7} {1,-19} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
     foreach ($test in $row.NotPassed) {
         $kind = $test.Docker ? 'docker' : $test.Skipped ? 'skipped' : 'failed'
         Write-Host "          [$kind] $($test.Name): $($test.Reason)"

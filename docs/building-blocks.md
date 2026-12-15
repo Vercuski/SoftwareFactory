@@ -26,7 +26,8 @@ because they tie the packages to EF Core and provider versions that Dapper-only 
 
 ## Moving a template to the packages
 
-Neither template uses the packages yet. Once they are on nuget.org, do this per template:
+Steps 1 to 3 are done: vsca 3.2.0.1 and Onion 3.2.1 use the packages (0.1.0) with `--shared-packages true`.
+The factory verifies each template with the option on.
 
 1. Add an opt-in option, for example `--shared-packages`, that is off by default. The default output stays
    the same, and both variants run in the template's CI.

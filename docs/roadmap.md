@@ -3,7 +3,7 @@
 | Phase | Goal | Status |
 | --- | --- | --- |
 | 0. Foundations | This repository: shared SDK, CLI, template verification, CI | Done |
-| 1. Harden both templates | Close the gaps below in the two template repositories | In progress |
+| 1. Harden both templates | Close the gaps below in the two template repositories | Done |
 | 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | |
 | 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | |
 | 4. Agent layer | AI agents that add features inside the factory's guardrails | |
@@ -11,7 +11,7 @@
 
 ## Phase 1: known template gaps
 
-The items ticked off here shipped in vsca 3.1.0.1 and Onion 3.1.1 or earlier.
+The items ticked off here shipped in vsca 3.2.0.1 and Onion 3.2.1 or earlier.
 
 - [x] The Onion pack shipped a stray `.sonarqube` folder into generated solutions. Version 3.0.1 has it
   (153 files); 3.0.2 and later do not. An explicit exclude in `template.json` would
@@ -22,8 +22,12 @@ The items ticked off here shipped in vsca 3.1.0.1 and Onion 3.1.1 or earlier.
 - [x] Solutions with only Dapper on SQL Server did not build, because `Microsoft.Data.SqlClient` 8.0.0 brought in a
   vulnerable `Microsoft.Bcl.Cryptography` (GHSA-jhxf-6qff-p2jg). The patched version is now pinned.
 - [x] No Aspire AppHost, ServiceDefaults or OpenTelemetry. Both templates now add them with `--aspire true`.
-- [ ] Duplicated infrastructure code in both templates: correlation IDs, versioning, health checks,
-  connection factories, database providers and the `Entity` base class. The
-  [shared packages](building-blocks.md) exist, but are not published and the templates don't use them yet.
+- [x] Duplicated infrastructure code in both templates: correlation IDs, versioning, health checks,
+  connection factories, database providers and the `Entity` base class. Both templates now use the
+  [shared packages](building-blocks.md) with `--shared-packages true`. Making that the default and removing the
+  copies is left for a later major version.
+
+Carried over to a later phase:
+
 - [ ] Neither template uses `Factory.Sdk` yet. Adopting it replaces most of each `Directory.Build.props`.
   `Factory.Sdk` must be published to a feed that generated services can reach first.
