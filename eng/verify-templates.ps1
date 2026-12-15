@@ -90,9 +90,11 @@ function Test-Pipeline([string] $Output) {
     if (-not (Test-Path $compose)) { return "pipeline pins $refs; no deploy/docker-compose.yml" }
     $envFile = Join-Path $Output 'deploy' '.env.verify'
     "API_IMAGE=ghcr.io/acme/verify:sha-0`nDB_PASSWORD=Verify-only-1x" | Set-Content $envFile
-    $config = & docker compose --env-file $envFile -f $compose config --quiet 2>&1
-    $ok = $LASTEXITCODE -eq 0
-    Remove-Item $envFile
+    # -Force: on Linux a dot-file counts as hidden, and Remove-Item refuses hidden items without it.
+    try {
+        $config = & docker compose --env-file $envFile -f $compose config --quiet 2>&1
+        $ok = $LASTEXITCODE -eq 0
+    } finally { Remove-Item $envFile -Force }
     if (-not $ok) { return "docker compose config: $($config | Select-Object -First 2)" }
     $script:pipelineNote = "pipeline pins $refs, compose file valid"
 }
