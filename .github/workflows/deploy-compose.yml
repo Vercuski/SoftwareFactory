@@ -1,0 +1,316 @@
+# Reusable deployment to a self-hosted Docker host with Docker Compose, over SSH. It renders the compose bundle (with
+# `aspire publish` when the service has an Aspire AppHost, otherwise from a docker-compose.yml in the repository),
+# copies it to the host, pulls and starts the given image tag, waits for the health endpoint, and rolls back to the
+# previously deployed bundle when the health check fails. Call it after container.yml:
+#
+#   jobs:
+#     deploy-staging:
+#       needs: container
+#       uses: Vercuski/SoftwareFactory/.github/workflows/deploy-compose.yml@v1.0.0
+#       with:
+#         environment: staging
+#         image-tag: ${{ needs.container.outputs.tag }}
+#         compose-file: deploy/docker-compose.yml
+#       secrets: inherit
+#       permissions:
+#         contents: read
+#         packages: read
+#
+# The host, user, key and known_hosts come from the GitHub environment's secrets (DEPLOY_HOST, DEPLOY_USER,
+# DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS), so staging and production can point at different hosts, and production's
+# required reviewers approve each deployment before this job starts. See docs/delivery-pipeline.md.
+name: Deploy (Docker Compose)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: The GitHub environment to deploy to, such as staging or production. Its secrets name the host.
+        type: string
+        required: true
+      image-tag:
+        description: The image tag to deploy, normally container.yml's tag output (sha-<commit>).
+        type: string
+        required: true
+      compose-file:
+        description: The docker-compose.yml to deploy, relative to the repository root. Ignored when apphost-project is set.
+        type: string
+        default: deploy/docker-compose.yml
+      apphost-project:
+        description: An Aspire AppHost project to render the compose file from with `aspire publish`. The AppHost must add a Docker Compose environment (AddDockerComposeEnvironment).
+        type: string
+        default: ''
+      aspire-version:
+        description: The Aspire CLI version to render with, when apphost-project is set.
+        type: string
+        default: '17.0.1'
+      dotnet-version:
+        type: string
+        default: '11.0.x'
+      env:
+        description: |
+          Lines of KEY=VALUE added to the deployment's .env file; {tag} is replaced by image-tag, for example
+          API_IMAGE=ghcr.io/acme/orders-api:{tag}. IMAGE_TAG is always set. Not for secrets: use the environment's
+          DEPLOY_ENV_FILE secret for those.
+        type: string
+        default: ''
+      project-name:
+        description: The Docker Compose project name on the host. Empty uses the repository name.
+        type: string
+        default: ''
+      deploy-path:
+        description: The folder on the host that holds each project's deployments.
+        type: string
+        default: '~/deployments'
+      health-url:
+        description: The URL that must answer with a 2xx status, as reached from the Docker host.
+        type: string
+        default: 'http://localhost:8080/health'
+      health-timeout:
+        description: Seconds to wait for the health URL before rolling back.
+        type: number
+        default: 120
+      registry:
+        description: The registry the host logs in to for the pull, with this run's token. Empty skips the login (public images).
+        type: string
+        default: ghcr.io
+      environment-url:
+        description: An optional URL shown on the deployment in GitHub.
+        type: string
+        default: ''
+      runs-on:
+        type: string
+        default: ubuntu-latest
+    outputs:
+      deployed-tag:
+        description: The image tag that is running on the host after this job.
+        value: ${{ jobs.deploy.outputs.deployed-tag }}
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.environment-url }}
+    permissions:
+      contents: read
+      packages: read
+    # One deployment at a time per environment; a newer one waits instead of cancelling a deployment half way.
+    concurrency:
+      group: deploy-compose-${{ github.repository }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    outputs:
+      deployed-tag: ${{ steps.deploy.outputs.deployed-tag }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      BUNDLE: ${{ github.workspace }}/../deploy-bundle
+    steps:
+      - name: Check the environment's secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          missing=()
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::The '${{ inputs.environment }}' environment is missing these secrets: ${missing[*]}. Call this workflow with 'secrets: inherit'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        if: inputs.apphost-project != ''
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Render the compose file with Aspire
+        if: inputs.apphost-project != ''
+        env:
+          APPHOST: ${{ inputs.apphost-project }}
+          ASPIRE_VERSION: ${{ inputs.aspire-version }}
+        run: |
+          dotnet tool install --global Aspire.Cli --version "$ASPIRE_VERSION"
+          rm -rf "$BUNDLE" && mkdir -p "$BUNDLE"
+          aspire publish --project "$APPHOST" --output-path "$RUNNER_TEMP/aspire" --non-interactive
+          compose=$(find "$RUNNER_TEMP/aspire" -maxdepth 2 \( -name 'docker-compose.yaml' -o -name 'docker-compose.yml' \) | head -n 1)
+          if [ -z "$compose" ]; then
+            echo "::error::aspire publish wrote no docker-compose file. Add a Docker Compose environment to the AppHost: builder.AddDockerComposeEnvironment(\"compose\")."
+            exit 1
+          fi
+          cp "$compose" "$BUNDLE/docker-compose.yml"
+          # Aspire writes the parameters the compose file reads (image names, ports) to a .env beside it.
+          if [ -f "$(dirname "$compose")/.env" ]; then cp "$(dirname "$compose")/.env" "$BUNDLE/base.env"; fi
+
+      - name: Take the compose file from the repository
+        if: inputs.apphost-project == ''
+        env:
+          COMPOSE_FILE_PATH: ${{ inputs.compose-file }}
+        run: |
+          if [ ! -f "$COMPOSE_FILE_PATH" ]; then
+            echo "::error::Compose file '$COMPOSE_FILE_PATH' not found. Set the compose-file input, or apphost-project to render one with Aspire."
+            exit 1
+          fi
+          rm -rf "$BUNDLE" && mkdir -p "$BUNDLE"
+          cp "$COMPOSE_FILE_PATH" "$BUNDLE/docker-compose.yml"
+
+      # Later lines win: Aspire's parameters, then IMAGE_TAG, then the env input, then the DEPLOY_ENV_FILE secret.
+      - name: Write the .env file
+        env:
+          IMAGE_TAG: ${{ inputs.image-tag }}
+          EXTRA_ENV: ${{ inputs.env }}
+          SECRET_ENV: ${{ secrets.DEPLOY_ENV_FILE }}
+        run: |
+          umask 077
+          {
+            if [ -f "$BUNDLE/base.env" ]; then cat "$BUNDLE/base.env"; echo; fi
+            echo "IMAGE_TAG=$IMAGE_TAG"
+            printf '%s\n' "${EXTRA_ENV//\{tag\}/$IMAGE_TAG}"
+            printf '%s\n' "$SECRET_ENV"
+          } | sed -e 's/\r$//' -e '/^[[:space:]]*$/d' -e '/^[[:space:]]*#/d' \
+            | awk -F= '{ key = $1; sub(/^[[:space:]]+/, "", key); sub(/[[:space:]]+$/, "", key); line[key] = $0; if (!(key in seen)) { seen[key] = 1; order[++n] = key } }
+                       END { for (i = 1; i <= n; i++) print line[order[i]] }' > "$BUNDLE/.env"
+          rm -f "$BUNDLE/base.env"
+          echo "Variables: $(cut -d= -f1 "$BUNDLE/.env" | paste -sd ' ')"
+
+      - name: Check the compose file
+        run: docker compose --env-file "$BUNDLE/.env" -f "$BUNDLE/docker-compose.yml" config --quiet
+
+      # The script that runs on the host. It keeps the running bundle in current/ and the one before it in previous/,
+      # so a failed health check puts previous/ back and starts it again.
+      - name: Write the deploy script
+        run: |
+          cat > "$RUNNER_TEMP/remote-deploy.sh" <<'SCRIPT'
+          #!/usr/bin/env bash
+          # Usage: remote-deploy.sh <project dir> <project name> <tag> <health url> <timeout seconds>
+          # Expects the new bundle (docker-compose.yml and .env) in <project dir>/incoming.
+          set -euo pipefail
+          dir=$1 project=$2 tag=$3 health=$4 timeout=$5
+          cd "$dir"
+          [ -f incoming/docker-compose.yml ] || { echo "No bundle in $dir/incoming." >&2; exit 1; }
+
+          # Compose lets the shell's environment override .env, so every key of the bundle's .env is unset first: a
+          # variable left in the deploy user's environment can never change what is deployed or rolled back to.
+          compose() {
+            local bundle=$1 key; shift
+            local unset=()
+            while IFS='=' read -r key _; do [ -n "$key" ] && unset+=(-u "$key"); done < "$dir/$bundle/.env"
+            env "${unset[@]}" docker compose --project-name "$project" --project-directory "$dir/$bundle" \
+              --env-file "$dir/$bundle/.env" -f "$dir/$bundle/docker-compose.yml" "$@"
+          }
+
+          # DEPLOY_SKIP_PULL=1 uses images already on the host; eng/verify-deploy-compose.sh sets it for local images.
+          pull() { [ "${DEPLOY_SKIP_PULL:-0}" = 1 ] || compose current pull --quiet; }
+
+          healthy() {
+            local deadline=$((SECONDS + timeout))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              if command -v curl > /dev/null; then
+                curl --fail --silent --show-error --output /dev/null --max-time 5 "$health" 2> /dev/null && return 0
+              else
+                wget --quiet --spider --timeout=5 "$health" 2> /dev/null && return 0
+              fi
+              sleep 3
+            done
+            return 1
+          }
+
+          rm -rf previous failed
+          if [ -d current ]; then mv current previous; fi
+          mv incoming current
+          echo "$tag" > current/.tag
+
+          echo "Deploying $project $tag"
+          if pull && compose current up --detach --remove-orphans && healthy; then
+            echo "Healthy: $health"
+            echo "deployed-tag=$tag"
+            exit 0
+          fi
+
+          echo "::error::$project $tag did not become healthy at $health within ${timeout}s."
+          compose current ps || true
+          compose current logs --tail 50 || true
+          if [ ! -d previous ]; then
+            echo "Nothing to roll back to: this was the first deployment. It is left running for diagnosis."
+            exit 1
+          fi
+          mv current failed
+          mv previous current
+          old=$(cat current/.tag 2> /dev/null || echo unknown)
+          echo "Rolling back to $old"
+          if compose current up --detach --remove-orphans && healthy; then
+            echo "Rolled back to $old, which is healthy."
+            echo "deployed-tag=$old"
+          else
+            echo "::error::The rollback to $old is not healthy either."
+          fi
+          exit 1
+          SCRIPT
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > "$RUNNER_TEMP/ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/ssh/key" "$RUNNER_TEMP/ssh/known_hosts"
+
+      # The registry token is only ever on the host in a temporary Docker config folder, which is deleted afterwards.
+      - name: Deploy
+        id: deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          PROJECT_NAME: ${{ inputs.project-name }}
+          DEPLOY_PATH: ${{ inputs.deploy-path }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
+          HEALTH_URL: ${{ inputs.health-url }}
+          HEALTH_TIMEOUT: ${{ inputs.health-timeout }}
+          REGISTRY: ${{ inputs.registry }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          project="${PROJECT_NAME:-${GITHUB_REPOSITORY#*/}}"
+          project=$(printf '%s' "${project,,}" | tr -c 'a-z0-9_-' '-')
+          ssh_args=(-i "$RUNNER_TEMP/ssh/key" -o UserKnownHostsFile="$RUNNER_TEMP/ssh/known_hosts"
+                    -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 -p "${DEPLOY_PORT:-22}")
+          remote() { ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "$@"; }
+
+          dir=$(remote "mkdir -p $DEPLOY_PATH/$project && cd $DEPLOY_PATH/$project && pwd")
+          docker_config=$(remote 'mktemp -d')
+          cleanup() { remote "rm -rf '$docker_config'" || true; }
+          trap cleanup EXIT
+          # Keep plugins such as compose that were installed per user.
+          remote "if [ -d ~/.docker/cli-plugins ]; then ln -s ~/.docker/cli-plugins '$docker_config/cli-plugins'; fi"
+          if [ -n "$REGISTRY" ]; then
+            printf '%s' "$REGISTRY_TOKEN" | remote "DOCKER_CONFIG='$docker_config' docker login '$REGISTRY' --username '$GITHUB_ACTOR' --password-stdin" > /dev/null
+          fi
+
+          remote "rm -rf '$dir/incoming' && mkdir -p '$dir/incoming'"
+          tar -C "$BUNDLE" -czf - docker-compose.yml .env | remote "tar -xzf - -C '$dir/incoming'"
+
+          set +e
+          remote "DOCKER_CONFIG='$docker_config' bash -s -- '$dir' '$project' '$IMAGE_TAG' '$HEALTH_URL' '$HEALTH_TIMEOUT'" \
+            < "$RUNNER_TEMP/remote-deploy.sh" | tee "$RUNNER_TEMP/deploy.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          sed -n 's/^deployed-tag=//p' "$RUNNER_TEMP/deploy.log" | tail -n 1 | sed 's/^/deployed-tag=/' >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

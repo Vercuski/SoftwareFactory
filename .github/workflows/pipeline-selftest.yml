@@ -1,0 +1,75 @@
+# Runs this repository's reusable delivery workflows on samples/Factory.Sample whenever they change, the way a
+# service repository would call them, plus the Docker Compose deployment test (eng/verify-deploy-compose.sh).
+# The sample's image is built, scanned and given an SBOM here, but never pushed.
+name: Pipeline self-test
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dotnet-ci.yml'
+      - '.github/workflows/container.yml'
+      - '.github/workflows/deploy-compose.yml'
+      - '.github/workflows/pipeline-selftest.yml'
+      - 'eng/verify-deploy-compose.sh'
+      - 'eng/workflow-step.py'
+      - 'samples/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dotnet-ci.yml'
+      - '.github/workflows/container.yml'
+      - '.github/workflows/deploy-compose.yml'
+      - '.github/workflows/pipeline-selftest.yml'
+      - 'eng/verify-deploy-compose.sh'
+      - 'eng/workflow-step.py'
+      - 'samples/**'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pipeline-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: ./.github/workflows/dotnet-ci.yml
+    with:
+      solution: Factory.slnx
+      # The factory has no architecture tests of its own; the analyzers' tests cover those rules.
+      architecture-tests: ''
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+  container:
+    uses: ./.github/workflows/container.yml
+    with:
+      project: samples/Factory.Sample/Factory.Sample.csproj
+      image-name: vercuski/factory-sample
+      push: false
+    # The publish job never runs with push: false, but a caller must still grant what it asks for.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+
+  deploy-compose:
+    name: Docker Compose deployment test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Deploy, update, roll back and redeploy the sample
+        run: bash eng/verify-deploy-compose.sh

@@ -5,9 +5,21 @@
 | 0. Foundations | This repository: shared SDK, CLI, template verification, CI | Done |
 | 1. Harden both templates | Close the gaps below in the two template repositories | Done |
 | 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | Done |
-| 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | |
+| 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | Workflows built; template adoption next |
 | 4. Agent layer | AI agents that add features inside the factory's guardrails | |
 | 5. Portal (optional) | Self-service catalog for creating and finding services | |
+
+## Phase 3: delivery pipeline
+
+- [x] Reusable workflows: `dotnet-ci.yml` (build, architecture tests, coverage, vulnerability audit, CodeQL),
+  `container.yml` (SDK-built image, SBOM, Trivy, GHCR, provenance and SBOM attestations) and `deploy-compose.yml`
+  (Docker Compose over SSH, health check, rollback) ([details](delivery-pipeline.md)).
+- [x] First deployment target: Docker Compose on a self-hosted Docker host, with staging and production
+  environments and required reviewers for production.
+- [x] `eng/verify-deploy-compose.sh` tests the deployment and rollback against Docker; the *Pipeline self-test*
+  workflow runs it and the other two workflows on `samples/Factory.Sample`.
+- [ ] Tag a factory release, then add an opt-in option (for example `--ci github`) to each template that adds a
+  caller workflow and a compose file.
 
 ## Phase 2: generators and analyzers
 

@@ -47,6 +47,9 @@ requests) with code written at compile time by Vercuski.BuildingBlocks.Generator
 Vercuski.BuildingBlocks.Analyzers reports architecture rule violations as you type
 ([details](docs/generators-analyzers.md)). It is off by default, and it combines with the other two options.
 
+A generated service's repository can call this repository's reusable workflows for CI, a scanned and attested
+container image, and a Docker Compose deployment with rollback; see [Delivery pipeline](docs/delivery-pipeline.md).
+
 ## What is in here
 
 | Path | Contents |
@@ -54,10 +57,12 @@ Vercuski.BuildingBlocks.Analyzers reports architecture rule violations as you ty
 | `src/Factory.Sdk` | Shared build conventions as a NuGet package ([how to use it](src/Factory.Sdk/README.md)) |
 | `src/Factory.Cli` | The `factory` command |
 | `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)), including the [generators and analyzers](docs/generators-analyzers.md) |
+| `.github/workflows` | Reusable [delivery workflows](docs/delivery-pipeline.md) for generated services: CI, container image, and Docker Compose deployment |
 | `samples/Factory.Sample` | One app with both template shapes, wired by the generators and checked by the analyzers |
 | `tests` | Tests for the command's argument parsing, the shared packages, the generators and analyzers, and the sample |
 | `eng/verify-templates.ps1` | Generates, builds and tests services from each pinned template, with and without Aspire and the shared packages |
 | `eng/verify-analyzers.ps1` | Builds `eng/violations`, which breaks every analyzer and generator rule on purpose, and checks each one is reported |
+| `eng/verify-deploy-compose.sh` | Runs the Docker Compose deployment, including a rollback, against a local Docker daemon |
 | `docs/roadmap.md` | The phases and the known template gaps |
 
 ## Work on the factory

@@ -1,0 +1,12 @@
+# The sample's deployment, as deploy-compose.yml deploys it: IMAGE_TAG comes from the .env file the workflow writes,
+# and SAMPLE_IMAGE from its env input (for example SAMPLE_IMAGE=ghcr.io/acme/factory-sample).
+name: factory-sample
+
+services:
+  api:
+    image: ${SAMPLE_IMAGE:?set SAMPLE_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    ports:
+      - "${SAMPLE_PORT:-8080}:8080"
