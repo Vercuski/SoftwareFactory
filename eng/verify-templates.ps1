@@ -3,7 +3,7 @@
 <#
 .SYNOPSIS
     Generates services from each pinned template, with default options, with Aspire, with the shared packages,
-    and with both, then builds and tests them.
+    with both, with the source generators and analyzers, and with all three, then builds and tests them.
 .DESCRIPTION
     Versions come from src/Factory.Cli/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
@@ -79,6 +79,11 @@ $cases = foreach ($item in $styles) {
     [pscustomobject]@{
         Key = "$($item.key)-shared-aspire"; Item = $item; Options = @('--shared-packages', 'true', '--aspire', 'true')
     }
+    [pscustomobject]@{ Key = "$($item.key)-gen"; Item = $item; Options = @('--source-generators', 'true') }
+    [pscustomobject]@{
+        Key = "$($item.key)-gen-shared-aspire"; Item = $item
+        Options = @('--source-generators', 'true', '--shared-packages', 'true', '--aspire', 'true')
+    }
 }
 
 $summary = foreach ($case in $cases) {
@@ -126,7 +131,7 @@ $summary = foreach ($case in $cases) {
 
 Write-Host "`n=== Summary ==="
 foreach ($row in $summary) {
-    Write-Host ('{0,-7} {1,-19} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
+    Write-Host ('{0,-7} {1,-23} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
     foreach ($test in $row.NotPassed) {
         $kind = $test.Docker ? 'docker' : $test.Skipped ? 'skipped' : 'failed'
         Write-Host "          [$kind] $($test.Name): $($test.Reason)"

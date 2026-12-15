@@ -42,6 +42,11 @@ With `--shared-packages true`, the solution takes its correlation IDs, versionin
 database connections and `Entity` base class from the [Vercuski.BuildingBlocks.*](docs/building-blocks.md)
 NuGet packages instead of a copy of that code. It is off by default, and it combines with `--aspire true`.
 
+With `--source-generators true`, the solution registers its slices or handlers (and, in Onion, dispatches its
+requests) with code written at compile time by Vercuski.BuildingBlocks.Generators instead of reflection, and
+Vercuski.BuildingBlocks.Analyzers reports architecture rule violations as you type
+([details](docs/generators-analyzers.md)). It is off by default, and it combines with the other two options.
+
 ## What is in here
 
 | Path | Contents |
