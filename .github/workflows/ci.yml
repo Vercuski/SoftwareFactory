@@ -48,6 +48,12 @@ jobs:
         shell: pwsh
         run: ./eng/verify-analyzers.ps1
 
+      # The --ci github cases check the generated pipeline with actionlint.
+      - name: Install actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       # ubuntu-latest has Docker, so the Testcontainers tests run here too.
       - name: Verify templates
         shell: pwsh
