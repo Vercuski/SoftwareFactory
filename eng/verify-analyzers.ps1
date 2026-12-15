@@ -27,9 +27,16 @@ $expected = foreach ($file in Get-ChildItem $projects -Filter *.cs) {
     }
 }
 
-# The generators report errors on purpose, so that build is expected to fail; only the diagnostics matter.
+# The analyzer rules are warnings, so that build must succeed. The generator rules include errors, so that
+# build must fail; its exit code is checked here rather than left to become this script's exit code.
+$expectedExitCode = @{ Analyzers = 0; Generators = 1 }
 $output = foreach ($project in $projects) {
     & dotnet build $project --configuration $Configuration --no-incremental -nologo '-p:NuGetAudit=false' 2>&1 | Out-String
+    $name = Split-Path $project -Leaf
+    $failed = [int]($LASTEXITCODE -ne 0)
+    if ($failed -ne $expectedExitCode[$name]) {
+        throw "The $name build $(if ($failed) { 'failed' } else { 'succeeded' }), but it was expected to $(if ($failed) { 'succeed' } else { 'fail' })."
+    }
 }
 $output = $output -join [Environment]::NewLine
 $actual = [regex]::Matches($output, '(?<file>[\w.]+\.cs)\((?<line>\d+),\d+\): (?:warning|error) (?<id>VBB\d{4})') |
@@ -52,3 +59,4 @@ if ($missing.Count -gt 0 -or $extra.Count -gt 0) {
 }
 
 Write-Host "PASS  $(@($expected).Count) diagnostics, each where expected and nowhere else." -ForegroundColor Green
+exit 0
