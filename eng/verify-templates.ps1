@@ -3,7 +3,8 @@
 <#
 .SYNOPSIS
     Generates services from each pinned template, with default options, with Aspire, with the shared packages,
-    with both, with the source generators and analyzers, and with all three, then builds and tests them.
+    with both, with the source generators and analyzers, with all three, and with the GitHub pipeline (--ci github),
+    alone and with all three, then builds and tests them.
 .DESCRIPTION
     Versions come from src/Factory.Cli/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
@@ -13,12 +14,19 @@
 
     The Aspire AppHost is built but not started; the template repositories' own CI starts it.
 
+    With --ci github, the generated pipeline must pass actionlint (on PATH, or ACTIONLINT) and call only this
+    repository's reusable workflows at one release, and deploy/docker-compose.yml must pass docker compose config.
+    eng/verify-deploy-compose.sh --service <folder> deploys such a service for real.
+
     Exit codes: 0 everything passed, 1 something failed, 2 only Docker tests could not run.
 .PARAMETER Style
     The style keys to verify. Default: all of them.
+.PARAMETER TemplateSource
+    Installs a style's template from a folder instead of its pinned package, as style=folder (the template
+    repository's source folder), to verify template changes before they are published.
 #>
 [CmdletBinding()]
-param([string[]] $Style)
+param([string[]] $Style, [string[]] $TemplateSource)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -55,6 +63,40 @@ function Read-TestResults([string] $Folder) {
     return [pscustomobject]@{ Passed = $passed; NotPassed = @($notPassed) }
 }
 
+$sources = @{}
+foreach ($entry in $TemplateSource) {
+    $key, $folder = $entry -split '=', 2
+    if (-not $folder -or -not (Test-Path (Join-Path $folder '.template.config'))) {
+        throw "TemplateSource '$entry' is not style=<folder with .template.config>."
+    }
+    $sources[$key] = (Resolve-Path $folder).Path
+}
+
+# Checks the GitHub pipeline and compose file that --ci github generates. Returns an error, or nothing.
+function Test-Pipeline([string] $Output) {
+    $pipeline = Join-Path $Output '.github' 'workflows' 'pipeline.yml'
+    if (-not (Test-Path $pipeline)) { return 'no .github/workflows/pipeline.yml' }
+    $actionlint = $env:ACTIONLINT ? $env:ACTIONLINT : 'actionlint'
+    if (-not (Get-Command $actionlint -ErrorAction Ignore)) { return 'actionlint not found (put it on PATH or set ACTIONLINT)' }
+    Push-Location $Output
+    try { $lint = & $actionlint '.github/workflows/pipeline.yml' 2>&1 } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { return "actionlint: $($lint | Select-Object -First 3)" }
+    $uses = @(Select-String -Path $pipeline -Pattern '^\s*uses:\s*(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $foreign = @($uses | Where-Object { $_ -notmatch '^Vercuski/SoftwareFactory/\.github/workflows/(dotnet-ci|container|deploy-compose)\.yml@' })
+    if ($foreign) { return "the pipeline calls $($foreign -join ', ')" }
+    $refs = @($uses | ForEach-Object { ($_ -split '@')[1] } | Sort-Object -Unique)
+    if ($refs.Count -ne 1) { return "the pipeline pins $($refs.Count) factory releases" }
+    $compose = Join-Path $Output 'deploy' 'docker-compose.yml'
+    if (-not (Test-Path $compose)) { return "pipeline pins $refs; no deploy/docker-compose.yml" }
+    $envFile = Join-Path $Output 'deploy' '.env.verify'
+    "API_IMAGE=ghcr.io/acme/verify:sha-0`nDB_PASSWORD=Verify-only-1x" | Set-Content $envFile
+    $config = & docker compose --env-file $envFile -f $compose config --quiet 2>&1
+    $ok = $LASTEXITCODE -eq 0
+    Remove-Item $envFile
+    if (-not $ok) { return "docker compose config: $($config | Select-Object -First 2)" }
+    $script:pipelineNote = "pipeline pins $refs, compose file valid"
+}
+
 $catalog = Get-Content (Join-Path $root 'src' 'Factory.Cli' 'templates.json') -Raw | ConvertFrom-Json
 $styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
 if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
@@ -84,11 +126,18 @@ $cases = foreach ($item in $styles) {
         Key = "$($item.key)-gen-shared-aspire"; Item = $item
         Options = @('--source-generators', 'true', '--shared-packages', 'true', '--aspire', 'true')
     }
+    [pscustomobject]@{ Key = "$($item.key)-ci"; Item = $item; Options = @('--ci', 'github') }
+    [pscustomobject]@{
+        Key = "$($item.key)-ci-gen-shared-aspire"; Item = $item
+        Options = @('--ci', 'github', '--source-generators', 'true', '--shared-packages', 'true', '--aspire', 'true')
+    }
 }
 
 $summary = foreach ($case in $cases) {
     $item = $case.Item
-    Write-Host "`n=== $($case.Key): $($item.packageId) $($item.version) ==="
+    $package = $sources[$item.key] ?? "$($item.packageId)@$($item.version)"
+    $version = $sources[$item.key] ? 'local' : $item.version
+    Write-Host "`n=== $($case.Key): $package ==="
     $output = Join-Path $verify $case.Key
     $results = Join-Path $logs "$($case.Key)-results"
     $name = 'Verify' + $item.key.Substring(0, 1).ToUpperInvariant() + $item.key.Substring(1)
@@ -98,7 +147,7 @@ $summary = foreach ($case in $cases) {
 
     # --force, because the later cases of a style find the template already installed.
     if (-not (Invoke-Step (Join-Path $logs "$($case.Key)-install.log") @(
-                'new', 'install', "$($item.packageId)@$($item.version)", '--force', '--debug:custom-hive', $hive))) {
+                'new', 'install', $package, '--force', '--debug:custom-hive', $hive))) {
         $detail = 'template install failed'
     }
     elseif (-not (Invoke-Step (Join-Path $logs "$($case.Key)-new.log") (@(
@@ -122,16 +171,23 @@ $summary = foreach ($case in $cases) {
         elseif (-not $testsOk) { $detail += '; dotnet test failed' }
         elseif ($tests.Passed -eq 0) { $detail += '; no tests ran' }
         else { $status = 'PASS' }
+
+        if ($case.Options -contains '--ci') {
+            $script:pipelineNote = $null
+            $pipelineError = Test-Pipeline $output
+            if ($pipelineError) { $status = 'FAIL'; $detail += "; $pipelineError" }
+            else { $detail += "; $script:pipelineNote" }
+        }
     }
 
     [pscustomobject]@{
-        Case = $case.Key; Version = $item.version; Status = $status; Detail = $detail; NotPassed = $tests.NotPassed
+        Case = $case.Key; Version = $version; Status = $status; Detail = $detail; NotPassed = $tests.NotPassed
     }
 }
 
 Write-Host "`n=== Summary ==="
 foreach ($row in $summary) {
-    Write-Host ('{0,-7} {1,-23} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
+    Write-Host ('{0,-7} {1,-27} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
     foreach ($test in $row.NotPassed) {
         $kind = $test.Docker ? 'docker' : $test.Skipped ? 'skipped' : 'failed'
         Write-Host "          [$kind] $($test.Name): $($test.Reason)"
