@@ -23,6 +23,7 @@ The items ticked off here shipped in vsca 3.1.0.1 and Onion 3.1.1 or earlier.
   vulnerable `Microsoft.Bcl.Cryptography` (GHSA-jhxf-6qff-p2jg). The patched version is now pinned.
 - [x] No Aspire AppHost, ServiceDefaults or OpenTelemetry. Both templates now add them with `--aspire true`.
 - [ ] Duplicated infrastructure code in both templates: correlation IDs, versioning, health checks,
-  connection factories, database providers and the `Entity` base class. Move it to shared packages.
+  connection factories, database providers and the `Entity` base class. The
+  [shared packages](building-blocks.md) exist, but are not published and the templates don't use them yet.
 - [ ] Neither template uses `Factory.Sdk` yet. Adopting it replaces most of each `Directory.Build.props`.
   `Factory.Sdk` must be published to a feed that generated services can reach first.

@@ -44,7 +44,8 @@ with a dashboard (this needs Docker), and OpenTelemetry. It is off by default.
 | --- | --- |
 | `src/Factory.Sdk` | Shared build conventions as a NuGet package ([how to use it](src/Factory.Sdk/README.md)) |
 | `src/Factory.Cli` | The `factory` command |
-| `tests/Factory.Cli.Tests` | Tests for the command's argument parsing |
+| `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)) |
+| `tests` | Tests for the command's argument parsing and for the shared packages |
 | `eng/verify-templates.ps1` | Generates, builds and tests a service from each pinned template |
 | `docs/roadmap.md` | The phases and the known template gaps |
 
@@ -58,3 +59,7 @@ dotnet test Factory.slnx
 
 Run the verify script after changing a pinned version. It reports `DOCKER` instead of `PASS` when
 database tests could not run. Package versions come from git tags such as `v0.1.0`.
+
+## License
+
+[MIT](LICENSE)

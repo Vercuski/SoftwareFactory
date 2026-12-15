@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>PostgreSQL provider for Vercuski.BuildingBlocks.Data.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Vercuski.BuildingBlocks.Data/Vercuski.BuildingBlocks.Data.csproj" />
+  </ItemGroup>
+</Project>

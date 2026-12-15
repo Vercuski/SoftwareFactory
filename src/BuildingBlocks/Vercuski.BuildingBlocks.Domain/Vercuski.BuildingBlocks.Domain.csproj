@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Base types for domain entities. No dependencies.</Description>
+  </PropertyGroup>
+</Project>

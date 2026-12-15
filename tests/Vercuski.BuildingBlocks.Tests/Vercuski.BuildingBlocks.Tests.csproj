@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.AspNetCore/Vercuski.BuildingBlocks.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Data/Vercuski.BuildingBlocks.Data.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Data.MySql/Vercuski.BuildingBlocks.Data.MySql.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Data.PostgreSql/Vercuski.BuildingBlocks.Data.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Data.SqlServer/Vercuski.BuildingBlocks.Data.SqlServer.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Domain/Vercuski.BuildingBlocks.Domain.csproj" />
+  </ItemGroup>
+</Project>

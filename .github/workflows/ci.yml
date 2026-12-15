@@ -35,7 +35,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: packages
-          path: artifacts/packages/*.nupkg
+          path: artifacts/packages/Factory.*.nupkg
+
+      # Ready for nuget.org, but publishing them is a manual step.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: building-blocks
+          path: artifacts/packages/Vercuski.BuildingBlocks.*
+          if-no-files-found: error
 
       # ubuntu-latest has Docker, so the Testcontainers tests run here too.
       - name: Verify templates
