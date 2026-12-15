@@ -1,0 +1,266 @@
+# Reusable container build for a .NET service: builds the image with the .NET SDK (no Dockerfile needed), writes an
+# SPDX SBOM, scans the image with Trivy, and on main or a version tag pushes it to GitHub Container Registry with a
+# build provenance attestation and an SBOM attestation. Call it from the service's repository:
+#
+#   jobs:
+#     container:
+#       uses: Vercuski/SoftwareFactory/.github/workflows/container.yml@v1.0.0
+#       with:
+#         project: src/Acme.Orders.Presentation.API/Acme.Orders.Presentation.API.csproj
+#       permissions:
+#         contents: read
+#         packages: write
+#         id-token: write
+#         attestations: write
+#
+# The image that is scanned is the image that is pushed: the build job writes it to an archive, and the publish job
+# loads that archive rather than building again. See docs/delivery-pipeline.md for every input.
+name: Container
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: The project to build an image from, relative to the repository root.
+        type: string
+        required: true
+      image-name:
+        description: The image name under the registry, such as acme/orders-api. Empty uses the repository name.
+        type: string
+        default: ''
+      registry:
+        type: string
+        default: ghcr.io
+      push:
+        description: Push and attest the image. Only ever happens on main or a v* tag, never for a pull request.
+        type: boolean
+        default: true
+      dotnet-version:
+        type: string
+        default: '11.0.x'
+      container-family:
+        description: An optional base image family, such as noble-chiseled, passed to ContainerFamily.
+        type: string
+        default: ''
+      severity:
+        description: The vulnerability severities that fail the scan.
+        type: string
+        default: CRITICAL,HIGH
+      ignore-unfixed:
+        description: Do not fail on vulnerabilities that have no fixed version yet.
+        type: boolean
+        default: true
+      trivyignore-file:
+        description: >-
+          A Trivy ignore file in the caller's repository, for time-boxed exceptions (each entry with an exp: date
+          and a justification; see docs/delivery-pipeline.md). Empty uses .trivyignore when the repository has one.
+        type: string
+        default: ''
+      runs-on:
+        type: string
+        default: ubuntu-latest
+    outputs:
+      image:
+        description: The image without a tag, such as ghcr.io/acme/orders-api.
+        value: ${{ jobs.build.outputs.image }}
+      tag:
+        description: The immutable tag every build gets, sha-<12 characters of the commit>. Deploy with this one.
+        value: ${{ jobs.build.outputs.tag }}
+      digest:
+        description: The pushed image's digest (sha256:...). Empty when nothing was pushed.
+        value: ${{ jobs.publish.outputs.digest }}
+      pushed:
+        description: Whether the image was pushed.
+        value: ${{ jobs.build.outputs.push }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build, SBOM and scan
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    concurrency:
+      group: container-build-${{ github.repository }}-${{ inputs.project }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      image: ${{ steps.names.outputs.image }}
+      tag: ${{ steps.names.outputs.tag }}
+      tags: ${{ steps.names.outputs.tags }}
+      push: ${{ steps.names.outputs.push }}
+      artifact: ${{ steps.names.outputs.artifact }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      PROJECT: ${{ inputs.project }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Names and tags
+        id: names
+        env:
+          IMAGE_NAME: ${{ inputs.image-name }}
+          REGISTRY: ${{ inputs.registry }}
+          PUSH: ${{ inputs.push }}
+        run: |
+          name="${IMAGE_NAME:-$GITHUB_REPOSITORY}"
+          name="${name,,}"
+          tag="sha-${GITHUB_SHA::12}"
+          tags="$tag"
+          case "$GITHUB_REF" in
+            refs/tags/v*) tags="$tags;${GITHUB_REF_NAME#v}" ;;
+            refs/heads/main) tags="$tags;main" ;;
+          esac
+          push=false
+          if [ "$PUSH" = true ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            case "$GITHUB_REF" in refs/tags/v*|refs/heads/main) push=true ;; esac
+          fi
+          {
+            echo "repository=$name"
+            echo "image=$REGISTRY/$name"
+            echo "tag=$tag"
+            echo "tags=$tags"
+            echo "push=$push"
+            echo "artifact=${name//\//-}-$tag-$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+          echo "Image $REGISTRY/$name, tags $tags, push $push"
+
+      # The SDK writes the image to an archive instead of a daemon or a registry, so the publish job pushes exactly
+      # the layers scanned here. ContinuousIntegrationBuild and Deterministic make the compiled assemblies
+      # reproducible; the layers then differ only by file timestamps.
+      - name: Build the image
+        env:
+          REPOSITORY: ${{ steps.names.outputs.repository }}
+          TAGS: ${{ steps.names.outputs.tags }}
+          FAMILY: ${{ inputs.container-family }}
+        run: |
+          args=(-c Release -t:PublishContainer -p:ContinuousIntegrationBuild=true -p:Deterministic=true
+                "-p:ContainerRepository=$REPOSITORY" "-p:ContainerImageTags=\"$TAGS\""
+                "-p:ContainerArchiveOutputPath=$RUNNER_TEMP/image.tar.gz")
+          if [ -n "$FAMILY" ]; then args+=("-p:ContainerFamily=$FAMILY"); fi
+          dotnet publish "$PROJECT" "${args[@]}"
+
+      - name: SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: docker-archive:${{ runner.temp }}/image.tar.gz
+          format: spdx-json
+          output-file: ${{ runner.temp }}/sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Find the Trivy ignore file
+        id: trivyignore
+        env:
+          IGNORE_FILE: ${{ inputs.trivyignore-file }}
+        run: |
+          if [ -n "$IGNORE_FILE" ]; then
+            [ -f "$IGNORE_FILE" ] || { echo "::error::trivyignore-file $IGNORE_FILE does not exist."; exit 1; }
+          elif [ -f .trivyignore ]; then
+            IGNORE_FILE=.trivyignore
+          fi
+          if [ -n "$IGNORE_FILE" ]; then
+            echo "Ignored vulnerabilities ($IGNORE_FILE):"
+            grep -vE '^[[:space:]]*(#|$)' "$IGNORE_FILE" || true
+          fi
+          echo "file=$IGNORE_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/image.tar.gz
+          format: table
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: ${{ inputs.ignore-unfixed }}
+          trivyignores: ${{ steps.trivyignore.outputs.file }}
+          vuln-type: os,library
+          exit-code: '1'
+
+      - name: Keep the image and SBOM for the publish job
+        if: steps.names.outputs.push == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ steps.names.outputs.artifact }}
+          path: |
+            ${{ runner.temp }}/image.tar.gz
+            ${{ runner.temp }}/sbom.spdx.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ steps.names.outputs.artifact }}
+          path: ${{ runner.temp }}/sbom.spdx.json
+          if-no-files-found: error
+
+  publish:
+    name: Push and attest
+    needs: build
+    if: needs.build.outputs.push == 'true'
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    concurrency:
+      group: container-publish-${{ needs.build.outputs.image }}
+      cancel-in-progress: false
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/container
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        id: push
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          TAGS: ${{ needs.build.outputs.tags }}
+          REGISTRY: ${{ inputs.registry }}
+        run: |
+          loaded=$(docker load --input "$RUNNER_TEMP/container/image.tar.gz" | sed -n 's/^Loaded image: //p')
+          IFS=';' read -ra tags <<< "$TAGS"
+          for tag in "${tags[@]}"; do
+            docker tag "${IMAGE#"$REGISTRY"/}:${tags[0]}" "$IMAGE:$tag"
+            docker push --quiet "$IMAGE:$tag"
+          done
+          digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:${tags[0]}" \
+            | sed -n "s|^$IMAGE@||p" | head -n 1)
+          if [ -z "$digest" ]; then echo "::error::No digest for $IMAGE after the push."; exit 1; fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Loaded $loaded; pushed $IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build provenance attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: SBOM attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/container/sbom.spdx.json
+          push-to-registry: true

@@ -38,6 +38,18 @@ internal sealed class SampleTests
     }
 
     [Test]
+    public async Task Health_endpoint_reports_healthy()
+    {
+        using var response = await _client.GetAsync(new Uri("/health", UriKind.Relative)).ConfigureAwait(false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await response.Content.ReadAsStringAsync().ConfigureAwait(false), Is.EqualTo("Healthy"));
+        }
+    }
+
+    [Test]
     public void Generated_registrations_include_every_slice_and_handler()
     {
         var services = _app.Services;

@@ -17,9 +17,13 @@ public static class SampleApp
             .AddApplication()
             .AddInfrastructure()
             .AddSlices();
+        builder.Services.AddHealthChecks();
 
         var app = builder.Build();
         app.MapSlices();
+
+        // What a deployment waits for before it counts as done (see docs/delivery-pipeline.md).
+        app.MapHealthChecks("/health");
         return app;
     }
 }
