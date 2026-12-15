@@ -246,12 +246,29 @@ before the deployment (they must work with the running version too) or from the 
   run on GitHub.
 - All workflows pass [actionlint](https://github.com/rhysd/actionlint).
 
-## Adding it to the templates (later)
+## In the templates: `--ci github`
 
-Behind an opt-in option, as with `--aspire` and `--shared-packages`, for example `--ci github` (off by default):
+Both templates have an opt-in option, `--ci github` (default `none`, which generates exactly what it did before):
 
-- add `.github/workflows/pipeline.yml`, the example above with the template's project paths and image name, and
-  pinned to the factory release that the template version was tested with;
-- add `deploy/docker-compose.yml` for the API (and, with `--aspire`, `AddDockerComposeEnvironment` in the AppHost);
-- the template's `verify-template.sh` runs actionlint on the generated workflow, and its CI runs the generated
-  workflow's steps the way `eng/verify-deploy-compose.sh` does.
+```
+dotnet new vsca -n Acme.Orders --ci github
+dotnet new onionarch -n Acme.Billing --ci github --database PostgreSql
+```
+
+It adds:
+
+- `.github/workflows/pipeline.yml`, a caller like [the example](examples/service-pipeline.yml): CI on every pull
+  request and push, an image from the API (Onion: the Web host when there is no API; a console-only Onion solution
+  gets CI only), staging on `main`, and production after approval on `v*` tags. Every `uses:` line pins the same
+  factory release (`v1.0.0` today), with a comment at the top of the file saying to change them together;
+- `deploy/docker-compose.yml`: the app on port 8080 with its database (SQL Server, PostgreSQL or MySQL, as
+  generated; SQL Server for Onion's `--database All`) in a volume, the connection strings built from `DB_PASSWORD`
+  in the environment's `DEPLOY_ENV_FILE`, and, for SQL Server, a one-shot container that creates the database;
+- `deploy/README.md`: what runs when, and the environments and secrets to create before the first deployment.
+
+The generated service still only needs nuget.org; the factory is only referenced by the `uses:` lines. Each
+template's `verify-template.sh` checks the generated pipeline with actionlint, that it calls only the factory's
+workflows at one release and that the health path it waits for is mapped, and runs `docker compose config` on the
+compose file. `eng/verify-templates.ps1` does the same for the pinned versions (and `-TemplateSource` for a
+template folder before it is published), and `eng/verify-deploy-compose.sh --service <folder>` deploys a generated
+service, with its database, update and rollback included, against local Docker.
