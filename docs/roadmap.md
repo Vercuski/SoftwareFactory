@@ -16,11 +16,14 @@
 - [x] `Factory.Core`: the catalog and template runner, shared by the CLI and the server.
 - [x] Agent files: `AGENTS.md`, and for Claude Code `CLAUDE.md`, skills and `.mcp.json`, written for each style.
 - [x] End-to-end test over stdio: create a vsca service, build and test it, report a broken rule.
-- [ ] Publish `Vercuski.Factory.Mcp` to nuget.org.
+- [x] `Vercuski.Factory.Mcp` is published to nuget.org (1.1.0).
 - [x] `--agents none|generic|claude` in both templates, with content that follows the other options; the
   templates are the only source, checked there and by `eng/verify-templates.ps1` ([details](agent-layer.md#agent-files)).
-- [ ] Publish the templates with `--agents` and pin them here (the `--agents` cases need them).
-- [ ] Spec Kit preset per style ([plan](agent-layer.md#spec-kit)).
+- [x] Both templates are published with `--agents` (vsca 3.5.0.1, Onion 4.1.0) and pinned here.
+
+Carried over to a later phase:
+
+- [ ] Spec Kit preset per style ([plan](agent-layer.md#spec-kit)), deferred.
 
 ## Phase 3: delivery pipeline
 

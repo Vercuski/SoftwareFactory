@@ -54,7 +54,7 @@ dotnet tool exec Vercuski.Factory.Mcp -- --workspace <folder>
 ```
 
 The `.mcp.json` that `--agents` generates does this with `--workspace .`, so it works from the service's folder.
-The package is not on nuget.org yet: until it is published, that `.mcp.json` cannot start the server.
+The package is on [nuget.org](https://www.nuget.org/packages/Vercuski.Factory.Mcp) (1.1.0 and later).
 
 ## Agent files
 
@@ -104,6 +104,8 @@ source. The checks run on generated services instead:
   line. The end-to-end class needs nuget.org and takes about 40 seconds once the template pack is cached.
 
 ## Spec Kit
+
+**Deferred:** Phase 4 shipped without it; the plan below is kept for later.
 
 [GitHub Spec Kit](https://github.com/github/spec-kit) runs spec-driven development (constitution, specify, plan,
 tasks, implement) as agent commands. It is language-neutral: nothing in it is specific to .NET, and nothing stops
