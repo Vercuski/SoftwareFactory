@@ -59,16 +59,18 @@ internal sealed partial class ReadWriteDatabaseHealthCheck(
 
     private async Task<bool> CanConnectAsync(Func<DbConnection> createConnection, string side, CancellationToken cancellationToken)
     {
-        await using var connection = createConnection();
         try
         {
+            // Inside the try: drivers parse the connection string when the connection is created, and a
+            // string they reject must count as unreachable (503), not fail the request (500).
+            await using var connection = createConnection();
             await connection.OpenAsync(cancellationToken);
             await using var probe = connection.CreateCommand();
             probe.CommandText = "SELECT 1";
             await probe.ExecuteScalarAsync(cancellationToken);
             return true;
         }
-        catch (DbException exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             LogUnreachable(exception, side);
             return false;
