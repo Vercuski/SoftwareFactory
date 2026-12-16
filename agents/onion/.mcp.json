@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "factory": {
-      "type": "stdio",
-      "command": "dotnet",
-      "args": ["tool", "exec", "Vercuski.Factory.Mcp", "--", "--workspace", "."]
-    }
-  }
-}
