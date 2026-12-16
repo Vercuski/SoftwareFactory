@@ -14,11 +14,12 @@
 - [x] `factory` MCP server (`Vercuski.Factory.Mcp`): `list_styles`, `describe_style`, `new_service`,
   `verify_service`, `explain_rule`, confined to a workspace folder ([details](agent-layer.md)).
 - [x] `Factory.Core`: the catalog and template runner, shared by the CLI and the server.
-- [x] Agent files per style in `agents/`: `AGENTS.md`, and for Claude Code `CLAUDE.md`, skills and `.mcp.json`,
-  kept in step with the analyzer rules by tests.
+- [x] Agent files: `AGENTS.md`, and for Claude Code `CLAUDE.md`, skills and `.mcp.json`, written for each style.
 - [x] End-to-end test over stdio: create a vsca service, build and test it, report a broken rule.
 - [ ] Publish `Vercuski.Factory.Mcp` to nuget.org.
-- [ ] Copy the agent files into both templates behind an `--agents` option, and verify them there.
+- [x] `--agents none|generic|claude` in both templates, with content that follows the other options; the
+  templates are the only source, checked there and by `eng/verify-templates.ps1` ([details](agent-layer.md#agent-files)).
+- [ ] Publish the templates with `--agents` and pin them here (the `--agents` cases need them).
 - [ ] Spec Kit preset per style ([plan](agent-layer.md#spec-kit)).
 
 ## Phase 3: delivery pipeline

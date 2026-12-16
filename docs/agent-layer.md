@@ -5,9 +5,9 @@ two parts, and neither is tied to one agent:
 
 - **The `factory` MCP server** (`src/Factory.Mcp`, package `Vercuski.Factory.Mcp`): tools any MCP client can call
   to create a service, build and test it, and explain the architecture rules it breaks.
-- **Agent files** (`agents/<style>/`): an `AGENTS.md` constitution per style, which most agents read, plus extras
-  for Claude Code: a `CLAUDE.md` that imports `AGENTS.md`, skills in `.claude/skills/`, and an `.mcp.json` that
-  starts the server.
+- **Agent files**, generated into a service by the templates' `--agents` option: an `AGENTS.md` constitution,
+  which most agents read, and an `.mcp.json` that starts the server; with `--agents claude`, also a `CLAUDE.md` that
+  imports `AGENTS.md` and Claude Code skills in `.claude/skills/`.
 
 The guardrails themselves are unchanged: the VBB analyzers and the architecture tests. The agent layer tells the
 agent about them up front and gives it the same check a person runs, in a form it can act on.
@@ -53,28 +53,52 @@ build and would hold the captured output open.
 dotnet tool exec Vercuski.Factory.Mcp -- --workspace <folder>
 ```
 
-The `.mcp.json` in `agents/<style>/` does this with `--workspace .`, so it works from the service's folder.
+The `.mcp.json` that `--agents` generates does this with `--workspace .`, so it works from the service's folder.
+The package is not on nuget.org yet: until it is published, that `.mcp.json` cannot start the server.
 
 ## Agent files
 
-| File | For | What it holds |
+`dotnet new vsca` and `dotnet new onionarch` take `--agents`:
+
+| Value | Generates |
+| --- | --- |
+| `none` (default) | Nothing: the output is the same as without the option |
+| `generic` | `AGENTS.md` and `.mcp.json` |
+| `claude` | The generic files, `CLAUDE.md` (`@AGENTS.md`) and `.claude/skills/` |
+
+`AGENTS.md` holds the build, test and run commands, the projects and their layers, where each kind of change goes,
+naming, testing expectations and the definition of done. It is written for the options the service was created
+with: the data access and database, the Aspire projects, the shared packages, the VBB rule table only with
+`--source-generators`, a deployment section only with `--ci github`, and in onion the hosts, samples and tests that
+exist. The skills follow the same options:
+
+| Skill | vsca | onion |
 | --- | --- | --- |
-| `AGENTS.md` | any agent (Codex, Copilot, Cursor, Claude Code, ...) | Build and test commands, the projects and their layers, where each kind of change goes, naming, the VBB rules, testing expectations and the definition of done |
-| `CLAUDE.md` | Claude Code | Imports `AGENTS.md` (`@AGENTS.md`) and points at the skills and the MCP tools |
-| `.claude/skills/*/SKILL.md` | Claude Code | vsca: `add-feature-slice`, `add-endpoint`, `add-ef-migration`, `fix-analyzer-findings`; onion: `add-use-case`, `add-endpoint`, `add-ef-migration`, `fix-analyzer-findings` |
-| `.mcp.json` | Claude Code, VS Code, Cursor and other MCP clients | Starts the `factory` server on the service folder |
+| `add-feature-slice` / `add-use-case` | always | always |
+| `add-endpoint` | always | with the API host |
+| `add-ef-migration` | with EF Core | with EF Core |
+| `fix-analyzer-findings` | with `--source-generators` | with `--source-generators` |
 
-They are written for a generated service, with `<Service>` for its name, and assume nothing about this
-repository, because the next step copies them into the templates behind an `--agents` option.
+### One source of truth: the templates
 
-`AgentFilesTests` keeps them honest: each `AGENTS.md` names exactly the VBB rules the analyzers and generators
-report, uses the layer order the template's `.editorconfig` sets, every skill has `name` and `description`
-frontmatter matching its folder, `CLAUDE.md` names only skills that exist, and no file refers to this repository.
+The files live in each template's `source/` folder, next to the code they describe, and nowhere else. The factory
+had a copy in `agents/`; it was removed, because the content depends on the options and only the template engine
+can apply them (`<!--#if (...) -->` blocks and the service name), so a copy here would have to be a second, different
+source. The checks run on generated services instead:
+
+- The templates' `verify-template.sh` (check 10) checks every case with `--agents`: every path the files name
+  exists in the output, each skill has `name` and `description` frontmatter matching its folder, `CLAUDE.md` names
+  exactly the skills that exist and imports `AGENTS.md`, the VBB rules appear exactly when the analyzers are on, and
+  no file has a template marker, a placeholder or a path into this repository. Both templates' CI run five
+  `--agents` combinations.
+- `eng/verify-templates.ps1` here adds `<style>-agents` and `<style>-agents-claude-gen-ci` cases, which also check
+  that `AGENTS.md` lists exactly the VBB rules that this repository's analyzers and generators define, so a new
+  rule fails here until the templates list it.
 
 ## Tests
 
 - `tests/Factory.Mcp.Tests`: the workspace guard, option validation, the build and test output parsers, the
-  rule catalog, the agent files, and an end-to-end class (`Category=EndToEnd`) that starts the server over stdio
+  rule catalog, and an end-to-end class (`Category=EndToEnd`) that starts the server over stdio
   with the MCP C# client, lists the tools, calls each one, creates a vsca service with the analyzers on, verifies
   it (build and every test), then unseals a handler and checks `verify_service` reports VBB1004 with its file and
   line. The end-to-end class needs nuget.org and takes about 40 seconds once the template pack is cached.
@@ -96,12 +120,12 @@ What it needs and does (from its README and docs, December 2026):
 
 ### Integration plan (not built)
 
-1. **A factory preset** (`spec-kit/factory-<style>/`), not a fork: a constitution template generated from the same
+1. **A factory preset** (`spec-kit/factory-<style>/`), not a fork: a constitution template built from the same
    facts as `AGENTS.md` (layers, VBB rules, definition of done), and a plan template whose "technical context" is
    filled in for .NET 11, the style's projects and `dotnet build`/`dotnet test`. The preset's tasks template
    names the skills (`add-feature-slice`, `add-use-case`) as the unit of work.
 2. **Point the constitution at `AGENTS.md`** rather than copying it, so there is one source of truth. The
-   consistency test grows to cover the preset's constitution.
+   agent file checks grow to cover the preset's constitution.
 3. **`--agents speckit`** (later): the templates run nothing at generation time; the README explains
    `specify init --here --integration <agent>` and `specify preset add --from <factory release asset>`.
 4. **Verification**: a CI job that runs `specify init --integration none` and the preset on a generated service

@@ -3,10 +3,10 @@
 <#
 .SYNOPSIS
     Generates services from each pinned template, with default options, with Aspire, with the shared packages,
-    with both, with the source generators and analyzers, with all three, and with the GitHub pipeline (--ci github),
-    alone and with all three, then builds and tests them.
+    with both, with the source generators and analyzers, with all three, with the GitHub pipeline (--ci github),
+    alone and with all three, and with the coding agent files (--agents), then builds and tests them.
 .DESCRIPTION
-    Versions come from src/Factory.Cli/templates.json. Everything is written to artifacts/verify,
+    Versions come from src/Factory.Core/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
 
     Tests that need Docker and could not run, because they failed or skipped themselves, are
@@ -17,6 +17,11 @@
     With --ci github, the generated pipeline must pass actionlint (on PATH, or ACTIONLINT) and call only this
     repository's reusable workflows at one release, and deploy/docker-compose.yml must pass docker compose config.
     eng/verify-deploy-compose.sh --service <folder> deploys such a service for real.
+
+    With --agents, AGENTS.md must list exactly the VBB rules this repository's analyzers and generators define when
+    the analyzers are on, and none when they are off; each skill must have name and description frontmatter;
+    CLAUDE.md must import AGENTS.md; .mcp.json must start Vercuski.Factory.Mcp on the service folder. The template
+    repositories' own verify-template.sh checks the rest, such as every path the files name.
 
     Exit codes: 0 everything passed, 1 something failed, 2 only Docker tests could not run.
 .PARAMETER Style
@@ -99,6 +104,45 @@ function Test-Pipeline([string] $Output) {
     $script:pipelineNote = "pipeline pins $refs, compose file valid"
 }
 
+# The VBB rule IDs this repository's analyzers and generators define: the agent files must list exactly these.
+$ruleIds = @(Get-ChildItem (Join-Path $root 'src' 'BuildingBlocks') -Recurse -Include 'Rules.cs', 'Descriptors.cs' |
+    Select-String -Pattern '"(VBB\d{4})"' -AllMatches | ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
+    Sort-Object -Unique)
+
+# Checks the coding agent files that --agents generates. Returns an error, or nothing.
+function Test-AgentFiles([string] $Output, [string[]] $Options) {
+    $agents = Join-Path $Output 'AGENTS.md'
+    if (-not (Test-Path $agents)) { return 'no AGENTS.md' }
+    $analyzersOn = $Options -contains '--source-generators'
+    $listed = @([regex]::Matches((Get-Content $agents -Raw), '\bVBB\d{4}\b') | ForEach-Object Value | Sort-Object -Unique)
+    $expected = $analyzersOn ? $ruleIds : @()
+    if (($listed -join ' ') -ne ($expected -join ' ')) {
+        return "AGENTS.md lists rules [$($listed -join ' ')], expected [$($expected -join ' ')]"
+    }
+    $server = (Get-Content (Join-Path $Output '.mcp.json') -Raw | ConvertFrom-Json).mcpServers.factory
+    $workspace = $server.args.IndexOf('--workspace')
+    if ($server.args -notcontains 'Vercuski.Factory.Mcp' -or $workspace -lt 0 -or $server.args[$workspace + 1] -ne '.') {
+        return '.mcp.json does not start Vercuski.Factory.Mcp with --workspace .'
+    }
+    $skills = @(Get-ChildItem (Join-Path $Output '.claude' 'skills') -Filter SKILL.md -Recurse -ErrorAction Ignore)
+    $claude = Join-Path $Output 'CLAUDE.md'
+    if ($Options -contains 'claude') {
+        if (-not (Test-Path $claude) -or (Get-Content $claude) -notcontains '@AGENTS.md') { return 'CLAUDE.md does not import @AGENTS.md' }
+        if ($skills.Count -eq 0) { return 'no skills in .claude/skills' }
+    }
+    elseif ((Test-Path $claude) -or $skills.Count -gt 0) { return 'Claude Code files generated without --agents claude' }
+    foreach ($skill in $skills) {
+        $text = (Get-Content $skill.FullName -Raw) -replace "`r`n", "`n"
+        if ($text -notmatch "\A---\nname: ([a-z0-9-]+)\ndescription: (.{40,1024})\n---\n" -or $Matches[1] -ne $skill.Directory.Name) {
+            return "$($skill.Directory.Name)/SKILL.md has no valid name and description frontmatter"
+        }
+    }
+    $leaks = @(Get-ChildItem $Output -Include AGENTS.md, CLAUDE.md, SKILL.md, .mcp.json -Recurse -Force |
+        Select-String -Pattern '\.\./|src/Factory|agents/(vsca|onion)|<Service>|<!--#')
+    if ($leaks) { return "agent files refer to the factory or keep template markers: $($leaks[0])" }
+    $script:agentsNote = "agent files: $($skills.Count) skills, $($listed.Count) rules"
+}
+
 $catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
 $styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
 if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
@@ -132,6 +176,11 @@ $cases = foreach ($item in $styles) {
     [pscustomobject]@{
         Key = "$($item.key)-ci-gen-shared-aspire"; Item = $item
         Options = @('--ci', 'github', '--source-generators', 'true', '--shared-packages', 'true', '--aspire', 'true')
+    }
+    [pscustomobject]@{ Key = "$($item.key)-agents"; Item = $item; Options = @('--agents', 'generic') }
+    [pscustomobject]@{
+        Key = "$($item.key)-agents-claude-gen-ci"; Item = $item
+        Options = @('--agents', 'claude', '--source-generators', 'true', '--ci', 'github')
     }
 }
 
@@ -180,6 +229,13 @@ $summary = foreach ($case in $cases) {
             if ($pipelineError) { $status = 'FAIL'; $detail += "; $pipelineError" }
             else { $detail += "; $script:pipelineNote" }
         }
+
+        if ($case.Options -contains '--agents') {
+            $script:agentsNote = $null
+            $agentsError = Test-AgentFiles $output $case.Options
+            if ($agentsError) { $status = 'FAIL'; $detail += "; $agentsError" }
+            else { $detail += "; $script:agentsNote" }
+        }
     }
 
     [pscustomobject]@{
@@ -189,7 +245,7 @@ $summary = foreach ($case in $cases) {
 
 Write-Host "`n=== Summary ==="
 foreach ($row in $summary) {
-    Write-Host ('{0,-7} {1,-27} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
+    Write-Host ('{0,-7} {1,-30} {2,-8} {3}' -f $row.Status, $row.Case, $row.Version, $row.Detail)
     foreach ($test in $row.NotPassed) {
         $kind = $test.Docker ? 'docker' : $test.Skipped ? 'skipped' : 'failed'
         Write-Host "          [$kind] $($test.Name): $($test.Reason)"
