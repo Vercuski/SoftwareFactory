@@ -11,5 +11,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Factory.Cli/Factory.Cli.csproj" />
+    <ProjectReference Include="../../src/Factory.Core/Factory.Core.csproj" />
   </ItemGroup>
 </Project>

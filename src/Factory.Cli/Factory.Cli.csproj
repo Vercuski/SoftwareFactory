@@ -9,7 +9,9 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="templates.json" LogicalName="templates.json" />
+    <ProjectReference Include="../Factory.Core/Factory.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Factory.Cli.Tests" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

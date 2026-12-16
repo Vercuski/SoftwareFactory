@@ -99,7 +99,7 @@ function Test-Pipeline([string] $Output) {
     $script:pipelineNote = "pipeline pins $refs, compose file valid"
 }
 
-$catalog = Get-Content (Join-Path $root 'src' 'Factory.Cli' 'templates.json') -Raw | ConvertFrom-Json
+$catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
 $styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
 if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
 

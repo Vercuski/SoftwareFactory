@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The factory's MCP server, for coding agents. Packed as a .NET tool (Vercuski.Factory.Mcp, command factory-mcp)
+    that the agent starts over stdio with the workspace folder as an argument; see README.md.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>Vercuski.Factory.Mcp</PackageId>
+    <ToolCommandName>factory-mcp</ToolCommandName>
+    <RollForward>Major</RollForward>
+    <Description>A Model Context Protocol (MCP) server for the Vercuski Software Factory: lists the architecture styles, creates services from the pinned templates, builds and tests them with the architecture analyzers' findings in structured form, and explains each VBB rule. Every path is kept inside the workspace folder it is started with.</Description>
+    <PackageTags>mcp;model-context-protocol;software-factory;dotnet-new;architecture;clean-architecture;onion-architecture;vertical-slice-architecture</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="ModelContextProtocol" />
+    <!-- The rule descriptions come from the analyzers and generators themselves, so they cannot drift. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Factory.Core/Factory.Core.csproj" />
+    <ProjectReference Include="../BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" />
+    <ProjectReference Include="../BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.CodeFixes/Vercuski.BuildingBlocks.Analyzers.CodeFixes.csproj" />
+    <ProjectReference Include="../BuildingBlocks/Vercuski.BuildingBlocks.Generators/Vercuski.BuildingBlocks.Generators.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Factory.Mcp.Tests" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What the factory's front ends share: the style catalog (templates.json, the one place the template versions
+    are pinned) and the code that installs a pinned template and runs `dotnet new`. Used by Factory.Cli and
+    Factory.Mcp, and shipped inside their tool packages rather than as a package of its own.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <Description>The style catalog and template runner shared by the factory's CLI and MCP server.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="templates.json" LogicalName="templates.json" />
+    <InternalsVisibleTo Include="Factory.Cli.Tests" />
+    <InternalsVisibleTo Include="Factory.Mcp.Tests" />
+  </ItemGroup>
+</Project>

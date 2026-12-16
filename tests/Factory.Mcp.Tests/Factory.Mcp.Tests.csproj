@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Factory.Core/Factory.Core.csproj" />
+    <ProjectReference Include="../../src/Factory.Mcp/Factory.Mcp.csproj" />
+    <!-- The server's rule catalog loads these; project references are not transitive in this repository. -->
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.CodeFixes/Vercuski.BuildingBlocks.Analyzers.CodeFixes.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Analyzers.Rules/Vercuski.BuildingBlocks.Analyzers.Rules.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/Vercuski.BuildingBlocks.Generators/Vercuski.BuildingBlocks.Generators.csproj" />
+  </ItemGroup>
+</Project>

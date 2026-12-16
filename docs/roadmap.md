@@ -5,9 +5,21 @@
 | 0. Foundations | This repository: shared SDK, CLI, template verification, CI | Done |
 | 1. Harden both templates | Close the gaps below in the two template repositories | Done |
 | 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | Done |
-| 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | Done (the factory release tag `v1.0.0` is still to be made) |
-| 4. Agent layer | AI agents that add features inside the factory's guardrails | |
+| 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | Done |
+| 4. Agent layer | AI agents that add features inside the factory's guardrails | In progress |
 | 5. Portal (optional) | Self-service catalog for creating and finding services | |
+
+## Phase 4: agent layer
+
+- [x] `factory` MCP server (`Vercuski.Factory.Mcp`): `list_styles`, `describe_style`, `new_service`,
+  `verify_service`, `explain_rule`, confined to a workspace folder ([details](agent-layer.md)).
+- [x] `Factory.Core`: the catalog and template runner, shared by the CLI and the server.
+- [x] Agent files per style in `agents/`: `AGENTS.md`, and for Claude Code `CLAUDE.md`, skills and `.mcp.json`,
+  kept in step with the analyzer rules by tests.
+- [x] End-to-end test over stdio: create a vsca service, build and test it, report a broken rule.
+- [ ] Publish `Vercuski.Factory.Mcp` to nuget.org.
+- [ ] Copy the agent files into both templates behind an `--agents` option, and verify them there.
+- [ ] Spec Kit preset per style ([plan](agent-layer.md#spec-kit)).
 
 ## Phase 3: delivery pipeline
 
@@ -21,8 +33,7 @@
 - [x] `--ci github` in both templates: a caller workflow pinned to a factory release, a compose file with the
   database, and a README for the environments ([details](delivery-pipeline.md#in-the-templates---ci-github)).
 - [x] Both templates are published with `--ci github` (vsca 3.4.0.1, Onion 4.0.1) and pinned here.
-- [ ] Tag the factory release `v1.0.0` that the templates' pipelines pin. Until then a generated pipeline cannot
-  resolve its `uses:` lines.
+- [x] Tag the factory release `v1.0.0` that the templates' pipelines pin.
 
 ## Phase 2: generators and analyzers
 

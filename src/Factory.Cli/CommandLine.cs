@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using Factory.Core;
 
 namespace Factory.Cli;
 
@@ -12,7 +12,7 @@ internal sealed record NewCommand(string Name, Style Style, string? Output, IRea
 
 internal sealed record InvalidCommand(string Message) : Command;
 
-internal static partial class CommandLine
+internal static class CommandLine
 {
     public const string Usage = """
         Usage:
@@ -114,7 +114,7 @@ internal static partial class CommandLine
             return new InvalidCommand("A service name is required.");
         }
 
-        if (!ServiceName().IsMatch(name))
+        if (!StyleCatalog.IsValidServiceName(name))
         {
             return new InvalidCommand(
                 $"'{name}' is not a valid service name. Start each dot-separated part with a letter or underscore, then use letters, digits, underscores or hyphens.");
@@ -132,7 +132,4 @@ internal static partial class CommandLine
     }
 
     private static bool IsHelp(string arg) => arg is "-h" or "--help";
-
-    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*\z")]
-    private static partial Regex ServiceName();
 }
