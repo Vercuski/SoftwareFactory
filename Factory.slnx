@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Factory.Cli/Factory.Cli.csproj" />
+    <Project Path="src/Factory.Core/Factory.Core.csproj" />
+    <Project Path="src/Factory.Mcp/Factory.Mcp.csproj" />
     <Project Path="src/Factory.Sdk/Factory.Sdk.csproj" />
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
@@ -19,6 +21,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Factory.Cli.Tests/Factory.Cli.Tests.csproj" />
+    <Project Path="tests/Factory.Mcp.Tests/Factory.Mcp.Tests.csproj" />
     <Project Path="tests/Factory.Sample.Tests/Factory.Sample.Tests.csproj" />
     <Project Path="tests/Vercuski.BuildingBlocks.Roslyn.Tests/Vercuski.BuildingBlocks.Roslyn.Tests.csproj" />
     <Project Path="tests/Vercuski.BuildingBlocks.Tests/Vercuski.BuildingBlocks.Tests.csproj" />

@@ -1,3 +1,4 @@
+using Factory.Core;
 using NUnit.Framework;
 
 namespace Factory.Cli.Tests;
@@ -97,7 +98,7 @@ internal sealed class CommandLineTests
         NewCommand command = ParseNew("new", "Demo", "-s", "onion", "-o", "out", "--", "--web", "true");
 
         Assert.That(
-            TemplateRunner.NewArguments(command, "hive"),
+            TemplateRunner.NewArguments(command.Style, command.Name, command.Output, command.ExtraArguments, "hive"),
             Is.EqualTo(new[]
             {
                 "new", "onionarch", "--name", "Demo", "--output", "out", "--web", "true", "--debug:custom-hive", "hive",

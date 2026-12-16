@@ -1,11 +1,13 @@
 using Factory.Cli;
+using Factory.Core;
 
 StyleCatalog catalog = StyleCatalog.Load();
 
 switch (CommandLine.Parse(args, catalog))
 {
     case NewCommand command:
-        return TemplateRunner.Create(command);
+        return (await TemplateRunner.CreateAsync(command.Style, command.Name, command.Output, command.ExtraArguments, capture: false))
+            .ExitCode;
 
     case StylesCommand:
         foreach (Style style in catalog.Styles)

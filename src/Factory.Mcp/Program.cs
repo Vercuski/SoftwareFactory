@@ -1,0 +1,58 @@
+using Factory.Core;
+using Factory.Mcp;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+// factory-mcp [--workspace <folder>]: the workspace defaults to FACTORY_WORKSPACE, then the current folder.
+string? root = WorkspaceArgument(args) ?? Environment.GetEnvironmentVariable("FACTORY_WORKSPACE");
+Workspace workspace;
+try
+{
+    workspace = new Workspace(string.IsNullOrWhiteSpace(root) ? Directory.GetCurrentDirectory() : root);
+}
+catch (DirectoryNotFoundException exception)
+{
+    await Console.Error.WriteLineAsync(exception.Message);
+    return 2;
+}
+
+HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = [] });
+
+// Standard output carries the protocol, so every log line goes to standard error.
+builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+
+builder.Services
+    .AddSingleton(workspace)
+    .AddSingleton(StyleCatalog.Load())
+    .AddSingleton<RuleCatalog>()
+    .AddMcpServer(options =>
+    {
+        options.ServerInfo = new() { Name = "factory", Title = "Software Factory", Version = typeof(Workspace).Assembly.GetName().Version?.ToString() ?? "0.0.0" };
+        options.ServerInstructions =
+            $"Creates and checks .NET services from the Software Factory's architecture templates. Paths are relative to the workspace ({workspace.Root}) and must stay inside it. "
+            + "To create a service: list_styles, describe_style, new_service, then verify_service. After changing a service, run verify_service and fix every VBB finding (explain_rule says how) before calling the work done.";
+    })
+    .WithStdioServerTransport()
+    .WithTools<FactoryTools>();
+
+await builder.Build().RunAsync();
+return 0;
+
+static string? WorkspaceArgument(string[] args)
+{
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "--workspace" && i + 1 < args.Length)
+        {
+            return args[i + 1];
+        }
+
+        if (args[i].StartsWith("--workspace=", StringComparison.Ordinal))
+        {
+            return args[i]["--workspace=".Length..];
+        }
+    }
+
+    return null;
+}
