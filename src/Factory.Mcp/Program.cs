@@ -28,7 +28,7 @@ builder.Services
     .AddSingleton<RuleCatalog>()
     .AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "factory", Title = "Software Factory", Version = typeof(Workspace).Assembly.GetName().Version?.ToString() ?? "0.0.0" };
+        options.ServerInfo = new() { Name = "factory", Title = "Software Factory", Version = ServerVersion.Current };
         options.ServerInstructions =
             $"Creates and checks .NET services from the Software Factory's architecture templates. Paths are relative to the workspace ({workspace.Root}) and must stay inside it. "
             + "To create a service: list_styles, describe_style, new_service, then verify_service. After changing a service, run verify_service and fix every VBB finding (explain_rule says how) before calling the work done.";

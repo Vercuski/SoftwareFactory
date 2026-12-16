@@ -60,6 +60,17 @@ internal sealed class EndToEndTests
     }
 
     [Test]
+    public void The_server_reports_its_package_version()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_client.ServerInfo!.Name, Is.EqualTo("factory"));
+            Assert.That(_client.ServerInfo.Version, Is.EqualTo(ServerVersion.Current));
+            Assert.That(_client.ServerInfo.Version, Does.Not.Match(@"^\d+\.0\.0\.0$"));
+        }
+    }
+
+    [Test]
     public async Task The_server_offers_the_five_tools_with_their_annotations()
     {
         IList<McpClientTool> tools = await _client.ListToolsAsync();
