@@ -18,6 +18,9 @@ internal sealed class DataTests
 {
     private const string Reachable = "Data Source=:memory:";
     private const string Unreachable = "Data Source=/no/such/directory/health.db;Mode=ReadOnly";
+
+    // SQLite throws ArgumentException when the connection is created, as for a malformed string.
+    private const string Rejected = "NotAnOption=1";
     private const string Hangs = "hangs";
 
     [TestCase("mssql", "SqlConnection")]
@@ -83,6 +86,7 @@ internal sealed class DataTests
     [TestCase(Unreachable, Reachable, HealthStatus.Unhealthy, "The query database is not reachable.")]
     [TestCase(Reachable, Unreachable, HealthStatus.Unhealthy, "The command database is not reachable.")]
     [TestCase(Unreachable, Unreachable, HealthStatus.Unhealthy, "Neither database is reachable.")]
+    [TestCase(Rejected, Reachable, HealthStatus.Unhealthy, "The query database is not reachable.")]
     public async Task Health_check_reports_each_side(string query, string command, HealthStatus status, string description)
     {
         var entry = await CheckAsync(query, command);
