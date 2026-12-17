@@ -27,7 +27,7 @@ In a service generated with `--agents claude` (or `generic`), with the
 [`specify` CLI](https://github.github.io/spec-kit/installation.html) (Python 3.11+) installed:
 
 ```
-specify init --here --integration claude
+specify init --here --force --script py --integration claude
 specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/<tag>/factory-vsca.zip
 ```
 
