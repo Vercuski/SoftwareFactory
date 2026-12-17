@@ -109,7 +109,7 @@ public sealed class FactoryTools(Workspace workspace, StyleCatalog catalog, Rule
         }
 
         List<string> arguments = [.. validated.SelectMany(option => new[] { option.Key, option.Value })];
-        ProcessResult result = await TemplateRunner.CreateAsync(found, name, folder, arguments, capture: true, cancellationToken).ConfigureAwait(false);
+        ProcessResult result = await TemplateRunner.CreateAsync(found, name, folder, arguments, capture: true, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.Succeeded)
         {
             throw new McpException($"dotnet new failed with exit code {result.ExitCode}:\n{LastLines(result.Output, 20)}");

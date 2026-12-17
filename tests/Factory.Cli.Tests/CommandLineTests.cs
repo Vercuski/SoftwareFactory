@@ -64,6 +64,18 @@ internal sealed class CommandLineTests
         Assert.That(command.ExtraArguments, Is.EqualTo(new[] { "--web", "true", "--style", "x", "--", "-h" }));
     }
 
+    [Test]
+    public void New_writes_the_catalog_entry_unless_told_not_to()
+    {
+        Assert.That(ParseNew("new", "Demo", "--style", "vsca").CatalogInfo, Is.True);
+        Assert.That(ParseNew("new", "Demo", "--no-catalog", "--style", "vsca").CatalogInfo, Is.False);
+
+        // After the separator it is a `dotnet new` argument like any other.
+        NewCommand passedOn = ParseNew("new", "Demo", "--style", "vsca", "--", "--no-catalog");
+        Assert.That(passedOn.CatalogInfo, Is.True);
+        Assert.That(passedOn.ExtraArguments, Is.EqualTo(new[] { "--no-catalog" }));
+    }
+
     [TestCase("Unknown command", "build")]
     [TestCase("Unexpected argument", "styles", "extra")]
     [TestCase("name is required", "new", "--style", "vsca")]

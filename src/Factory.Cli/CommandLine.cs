@@ -8,7 +8,7 @@ internal sealed record HelpCommand : Command;
 
 internal sealed record StylesCommand : Command;
 
-internal sealed record NewCommand(string Name, Style Style, string? Output, IReadOnlyList<string> ExtraArguments) : Command;
+internal sealed record NewCommand(string Name, Style Style, string? Output, IReadOnlyList<string> ExtraArguments, bool CatalogInfo = true) : Command;
 
 internal sealed record InvalidCommand(string Message) : Command;
 
@@ -17,7 +17,7 @@ internal static class CommandLine
     public const string Usage = """
         Usage:
           factory styles
-          factory new NAME --style STYLE [-o PATH] [-- EXTRA...]
+          factory new NAME --style STYLE [-o PATH] [--no-catalog] [-- EXTRA...]
 
         Commands:
           styles            List the architecture styles and their options.
@@ -26,6 +26,8 @@ internal static class CommandLine
         Options for new:
           -s, --style       The architecture style: vsca or onion.
           -o, --output      The folder to create the service in. Default: ./NAME
+          --no-catalog      Do not write catalog-info.yaml, the service's entry in the
+                            software catalog that the factory's portal reads.
           --                Everything after this goes to `dotnet new` unchanged.
 
         Example:
@@ -55,6 +57,7 @@ internal static class CommandLine
         string? name = null;
         string? styleKey = null;
         string? output = null;
+        bool catalogInfo = true;
         string[] extra = [];
 
         for (int i = 0; i < args.Length; i++)
@@ -78,6 +81,12 @@ internal static class CommandLine
                 }
 
                 name = args[i];
+                continue;
+            }
+
+            if (args[i] == "--no-catalog")
+            {
+                catalogInfo = false;
                 continue;
             }
 
@@ -127,7 +136,7 @@ internal static class CommandLine
         }
 
         return catalog.Find(styleKey) is { } found
-            ? new NewCommand(name, found, output, extra)
+            ? new NewCommand(name, found, output, extra, catalogInfo)
             : new InvalidCommand($"Unknown style '{styleKey}'. Choose one of: {styles}.");
     }
 

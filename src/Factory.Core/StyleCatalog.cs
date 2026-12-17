@@ -44,6 +44,41 @@ public sealed record Style(
         string bare = name.TrimStart('-');
         return Options.FirstOrDefault(option => string.Equals(option.Name.TrimStart('-'), bare, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>
+    /// Checks template options against this style's catalog entry and spells them the way the template does.
+    /// </summary>
+    /// <param name="options">The options, as option name (with or without dashes) to value.</param>
+    /// <param name="normalized">The options as <c>--name</c> to allowed value, in catalog order, when they are valid.</param>
+    /// <param name="error">Why the options are not valid, or null.</param>
+    /// <returns>True when every option is one of the style's options with an allowed value.</returns>
+    public bool TryNormalizeOptions(
+        IEnumerable<KeyValuePair<string, string>> options,
+        out IReadOnlyList<KeyValuePair<string, string>> normalized,
+        out string? error)
+    {
+        Dictionary<string, string> found = new(StringComparer.Ordinal);
+        foreach ((string key, string value) in options)
+        {
+            if (FindOption(key) is not { } option)
+            {
+                (normalized, error) = ([], $"'{key}' is not an option of the '{Key}' style. Its options are: {string.Join(", ", Options.Select(o => o.Name))}.");
+                return false;
+            }
+
+            if (option.Match(value) is not { } allowed)
+            {
+                (normalized, error) = ([], $"'{value}' is not a value of {option.Name}. Use one of: {string.Join(", ", option.AllowedValues)}.");
+                return false;
+            }
+
+            found[option.Name] = allowed;
+        }
+
+        normalized = [.. Options.Where(option => found.ContainsKey(option.Name)).Select(option => KeyValuePair.Create(option.Name, found[option.Name]))];
+        error = null;
+        return true;
+    }
 }
 
 /// <summary>The architecture styles and pinned template versions, read from the embedded templates.json.</summary>

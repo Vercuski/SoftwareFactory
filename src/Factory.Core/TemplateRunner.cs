@@ -139,6 +139,9 @@ public static class TemplateRunner
     /// <param name="output">The folder to create it in, or null for <c>./name</c>.</param>
     /// <param name="extraArguments">More `dotnet new` arguments, such as template options.</param>
     /// <param name="capture">Capture the output instead of writing it to this console.</param>
+    /// <param name="catalogInfo">
+    /// Write the service's <c>catalog-info.yaml</c> (see <see cref="CatalogInfo"/>) after `dotnet new` succeeds.
+    /// </param>
     /// <param name="cancellationToken">A token that stops the command.</param>
     /// <returns>The result of the failing step, or of `dotnet new`.</returns>
     public static async Task<ProcessResult> CreateAsync(
@@ -147,6 +150,7 @@ public static class TemplateRunner
         string? output,
         IReadOnlyList<string> extraArguments,
         bool capture,
+        bool catalogInfo = true,
         CancellationToken cancellationToken = default)
     {
         string hive = HivePath(style);
@@ -158,6 +162,16 @@ public static class TemplateRunner
 
         ProcessResult created = await Dotnet.RunAsync(NewArguments(style, name, output, extraArguments, hive), capture, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
+        if (created.Succeeded && catalogInfo)
+        {
+            string folder = Path.GetFullPath(output ?? name);
+            bool written = await CatalogInfo.ForNewService(style, name, extraArguments).WriteAsync(folder, cancellationToken).ConfigureAwait(false);
+            if (written && !capture)
+            {
+                Console.WriteLine($"Wrote {CatalogInfo.FileName}. Set spec.owner in it to the service's owner.");
+            }
+        }
+
         return install.Output.Length == 0 ? created : created with { Output = install.Output + created.Output };
     }
 
