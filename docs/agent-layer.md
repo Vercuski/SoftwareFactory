@@ -153,6 +153,14 @@ notice in its summary, and you create the release and re-run the job. The zips t
 
 ### In the templates
 
-The templates do not run Spec Kit or depend on it. Generated services could name the two commands
-(`specify init --here --integration <agent>`, then `specify preset add --from <release asset>`) once a factory
-release carries the presets; see the roadmap.
+The templates do not run Spec Kit or depend on it. With `--agents claude` or `generic`, the generated `AGENTS.md`
+ends with an optional "Spec-driven development" section that names the two commands for its style (vsca 3.5.3.1
+and Onion 4.1.5 and later):
+
+```
+specify init --here --force --script py --integration claude    # or <agent> for --agents generic
+specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/v1.2.0/factory-<style>.zip
+```
+
+`--force` skips Spec Kit's question about a non-empty folder (it changes no existing file), and `--script py` skips
+the sh/PowerShell choice on every OS. The preset URL is pinned to a release, like the pipeline's workflows.

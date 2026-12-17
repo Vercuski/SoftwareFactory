@@ -19,14 +19,12 @@
 - [x] `Vercuski.Factory.Mcp` is published to nuget.org (1.1.0).
 - [x] `--agents none|generic|claude` in both templates, with content that follows the other options; the
   templates are the only source, checked there and by `eng/verify-templates.ps1` ([details](agent-layer.md#agent-files)).
-- [x] Both templates are published with `--agents` (vsca 3.5.0.1, Onion 4.1.0) and pinned here; now vsca 3.5.2.1 and Onion 4.1.4 (with `Vercuski.BuildingBlocks.Data` 1.1.1 for `--shared-packages`).
+- [x] Both templates are published with `--agents` (vsca 3.5.0.1, Onion 4.1.0) and pinned here; now vsca 3.5.3.1 and Onion 4.1.5 (with `Vercuski.BuildingBlocks.Data` 1.1.1 for `--shared-packages`).
 
 - [x] Spec Kit preset per style (`spec-kit/factory-vsca`, `spec-kit/factory-onion`), checked on generated services
   by `eng/verify-spec-kit.ps1` in CI and attached to each release ([details](agent-layer.md#spec-kit)).
-
-Next:
-
-- [ ] Tell generated services about the presets (the two `specify` commands), once a factory release carries them.
+- [x] Generated `AGENTS.md` names the two `specify` commands with the v1.2.0 preset for its style (vsca 3.5.3.1,
+  Onion 4.1.5).
 
 ## Phase 3: delivery pipeline
 
