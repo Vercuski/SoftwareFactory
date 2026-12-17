@@ -93,8 +93,10 @@ jobs:
           path: artifacts/spec-kit/*.zip
           if-no-files-found: error
 
-  # Attaches the preset zips to the tag's GitHub release, creating the release if the tag has none, so that
-  # `specify preset add --from https://github.com/<owner>/<repo>/releases/download/<tag>/factory-<style>.zip` works.
+  # Attaches the preset zips to the tag's GitHub release, so that `specify preset add --from
+  # https://github.com/<owner>/<repo>/releases/download/<tag>/factory-<style>.zip` works. It only attaches to a release
+  # that already exists: create the release for the tag, then re-run this job. (To have CI create a missing release
+  # instead, replace the skip below with: gh release create "$TAG" --verify-tag --title "$TAG" --notes "...")
   spec-kit-release:
     if: github.ref_type == 'tag'
     needs: [build, spec-kit]
@@ -114,6 +116,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes "Spec Kit presets for the Software Factory's styles: see spec-kit/README.md."
+            message="No GitHub release exists for $TAG, so the Spec Kit presets were not attached. Create the release for $TAG, then re-run this job."
+            echo "::notice title=Spec Kit presets not attached::$message"
+            echo "### Spec Kit presets not attached" >> "$GITHUB_STEP_SUMMARY"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           gh release upload "$TAG" presets/*.zip --clobber
+          echo "Attached $(ls presets) to the $TAG release." >> "$GITHUB_STEP_SUMMARY"

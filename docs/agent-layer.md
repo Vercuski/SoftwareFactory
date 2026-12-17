@@ -147,7 +147,8 @@ then checks, without calling an agent:
   Context names .NET 11 and the dotnet commands; the tasks name exactly the skills the style's services can have.
 
 On a release tag, the job `spec-kit-release` attaches the zips, stamped with the tag's version, to the tag's
-GitHub release (and creates the release if the tag has none), so they install with
+GitHub release. It only attaches to a release that already exists: if the tag has none, the job skips with a
+notice in its summary, and you create the release and re-run the job. The zips then install with
 `specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/<tag>/factory-<style>.zip`.
 
 ### In the templates

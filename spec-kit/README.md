@@ -48,7 +48,9 @@ fills in the constitution from the preset's template.
 ## Releases and verification
 
 The factory's CI packages each preset as `factory-<style>.zip`, with `preset.yml` at the root and the version
-of the release tag, and attaches the zips to the tag's GitHub release.
+of the release tag, and attaches the zips to the tag's GitHub release. Create the release for the tag first: if
+there is none, the job `spec-kit-release` skips with a notice, and re-running it after creating the release
+attaches the zips.
 
 `eng/verify-spec-kit.ps1` does what CI does: it packages the presets, generates services from each pinned
 template with `--agents claude`, runs `specify init --here --integration none` and installs the zip with
