@@ -5,7 +5,7 @@
       "name": "Vertical Slice + Clean Architecture",
       "description": "Minimal API with one file per feature slice, on Clean Architecture Domain and Infrastructure layers.",
       "packageId": "Vercuski.Vertical_Slice-Clean_Architecture.Templates",
-      "version": "3.5.0.1",
+      "version": "3.5.1.1",
       "shortName": "vsca",
       "options": [
         { "name": "--data-access", "values": "EfCore|Dapper", "default": "EfCore" },
@@ -22,7 +22,7 @@
       "name": "Onion Architecture (CQRS)",
       "description": "Layered solution with a CQRS dispatcher and a choice of API, Blazor and console hosts.",
       "packageId": "Vercuski.OnionArch.Templates",
-      "version": "4.1.0",
+      "version": "4.1.3",
       "shortName": "onionarch",
       "options": [
         { "name": "--api", "values": "true|false", "default": "true" },

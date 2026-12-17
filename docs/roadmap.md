@@ -19,7 +19,7 @@
 - [x] `Vercuski.Factory.Mcp` is published to nuget.org (1.1.0).
 - [x] `--agents none|generic|claude` in both templates, with content that follows the other options; the
   templates are the only source, checked there and by `eng/verify-templates.ps1` ([details](agent-layer.md#agent-files)).
-- [x] Both templates are published with `--agents` (vsca 3.5.0.1, Onion 4.1.0) and pinned here.
+- [x] Both templates are published with `--agents` (vsca 3.5.0.1, Onion 4.1.0) and pinned here; now vsca 3.5.1.1 and Onion 4.1.3.
 
 Carried over to a later phase:
 
