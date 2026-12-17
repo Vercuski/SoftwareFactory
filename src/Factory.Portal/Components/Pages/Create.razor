@@ -1,0 +1,24 @@
+@page "/create"
+@inject StyleCatalog Styles
+
+<PageTitle>Create a service · Software Factory</PageTitle>
+
+<h1>Create a service</h1>
+<p>Choose an architecture style. The service is created from the style's pinned template, the same way as
+<code>factory new</code>, and downloaded as a zip with its <code>catalog-info.yaml</code>.</p>
+
+<div class="row row-cols-1 row-cols-md-2 g-3">
+    @foreach (Style style in Styles.Styles)
+    {
+        <div class="col">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="card-title h5">@style.Name</h2>
+                    <p class="card-text">@style.Description</p>
+                    <p class="card-text small text-muted">@style.PackageId @style.Version</p>
+                    <a class="btn btn-primary" href="create/@style.Key">Use @style.Key</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>

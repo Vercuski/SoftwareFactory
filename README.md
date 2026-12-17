@@ -50,6 +50,10 @@ Vercuski.BuildingBlocks.Analyzers reports architecture rule violations as you ty
 A generated service's repository can call this repository's reusable workflows for CI, a scanned and attested
 container image, and a Docker Compose deployment with rollback; see [Delivery pipeline](docs/delivery-pipeline.md).
 
+Each new service gets a `catalog-info.yaml` (Backstage's format) naming its style and template version
+(`--no-catalog` leaves it out). The [developer portal](docs/portal.md) lists the repositories that have one, scores
+each against the factory's current pins and workflows, and creates new services from a form.
+
 ## What is in here
 
 | Path | Contents |
@@ -58,12 +62,14 @@ container image, and a Docker Compose deployment with rollback; see [Delivery pi
 | `src/Factory.Cli` | The `factory` command |
 | `src/Factory.Core` | The style catalog (`templates.json`) and template runner, shared by the command and the MCP server |
 | `src/Factory.Mcp` | The `factory` MCP server for coding agents ([agent layer](docs/agent-layer.md)) |
+| `src/Factory.Portal` | The [developer portal](docs/portal.md): service catalog, scorecards and a create form |
 | `src/BuildingBlocks` | Shared `Vercuski.BuildingBlocks.*` packages for services ([why and how](docs/building-blocks.md)), including the [generators and analyzers](docs/generators-analyzers.md) |
 | `.github/workflows` | Reusable [delivery workflows](docs/delivery-pipeline.md) for generated services: CI, container image, and Docker Compose deployment |
 | `samples/Factory.Sample` | One app with both template shapes, wired by the generators and checked by the analyzers |
-| `tests` | Tests for the command's argument parsing, the MCP server, the shared packages, the generators and analyzers, and the sample |
+| `tests` | Tests for the command's argument parsing and catalog entry, the MCP server, the portal, the shared packages, the generators and analyzers, and the sample |
 | `eng/verify-templates.ps1` | Generates, builds and tests services from each pinned template, with and without Aspire and the shared packages |
 | `eng/verify-analyzers.ps1` | Builds `eng/violations`, which breaks every analyzer and generator rule on purpose, and checks each one is reported |
+| `deploy/portal` | A Docker Compose file for running the portal |
 | `eng/verify-deploy-compose.sh` | Runs the Docker Compose deployment, including a rollback, against a local Docker daemon |
 | `docs/roadmap.md` | The phases and the known template gaps |
 

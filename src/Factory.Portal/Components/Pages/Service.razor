@@ -1,0 +1,91 @@
+@page "/services/{Name}"
+@inject ServiceCatalog Catalog
+
+<PageTitle>@Name · Software Factory</PageTitle>
+
+@if (error is not null)
+{
+    <h1>@Name</h1>
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (details is null)
+{
+    <h1>@Name</h1>
+    <div class="alert alert-warning" role="alert">There is no repository named @Name.</div>
+}
+else
+{
+    ServiceFacts facts = details.Facts;
+    CatalogInfo? info = facts.Catalog;
+    <h1>@(info?.Title ?? info?.Name ?? facts.Repository.Name)</h1>
+    <p class="lead">@(info?.Description ?? facts.Repository.Description)</p>
+
+    <dl class="row">
+        <dt class="col-sm-2">Repository</dt>
+        <dd class="col-sm-10"><a href="@facts.Repository.HtmlUrl">@facts.Repository.FullName</a> (@facts.Repository.DefaultBranch)</dd>
+        @if (info is not null)
+        {
+            <dt class="col-sm-2">Catalog name</dt>
+            <dd class="col-sm-10"><code>@info.Name</code></dd>
+            <dt class="col-sm-2">Style</dt>
+            <dd class="col-sm-10">@(info.Style ?? "unknown")</dd>
+            <dt class="col-sm-2">Template</dt>
+            <dd class="col-sm-10"><TemplateVersionBadge Info="info" /> @if (info.TemplateOptions is { } options) { <code class="ms-2">@options</code> }</dd>
+            <dt class="col-sm-2">Lifecycle</dt>
+            <dd class="col-sm-10">@info.Lifecycle</dd>
+            <dt class="col-sm-2">Owner</dt>
+            <dd class="col-sm-10">@info.Owner</dd>
+        }
+    </dl>
+
+    <h2 class="h4 mt-4">Scorecard</h2>
+    <p class="text-muted">
+        @details.Checks.Count(check => check.Status == CheckStatus.Pass) of @details.Checks.Count checks pass.
+        Read from GitHub at @details.ReadAt.ToString("HH:mm") UTC. <a href="refresh?to=@Uri.EscapeDataString("/services/" + Name)">Read again</a>
+    </p>
+    <table class="table align-middle">
+        <tbody>
+            @foreach (CheckResult check in details.Checks)
+            {
+                <tr>
+                    <td style="width: 6rem"><span class="badge @BadgeClass(check.Status)">@check.Status</span></td>
+                    <th scope="row" style="width: 14rem">@check.Name</th>
+                    <td>@check.Reason</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (facts.LatestRun is { } run)
+    {
+        <p class="small"><a href="@run.HtmlUrl">Latest completed run on @facts.Repository.DefaultBranch</a></p>
+    }
+}
+
+@code {
+    private ServiceDetails? details;
+    private string? error;
+
+    /// <summary>Gets or sets the repository name.</summary>
+    [Parameter]
+    public required string Name { get; set; }
+
+    /// <inheritdoc/>
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            details = await Catalog.GetServiceAsync(Name, CancellationToken.None);
+        }
+        catch (GitHubApiException exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private static string BadgeClass(CheckStatus status) => status switch
+    {
+        CheckStatus.Pass => "text-bg-success",
+        CheckStatus.Warn => "text-bg-warning",
+        _ => "text-bg-danger",
+    };
+}

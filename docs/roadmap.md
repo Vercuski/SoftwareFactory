@@ -6,8 +6,24 @@
 | 1. Harden both templates | Close the gaps below in the two template repositories | Done |
 | 2. Generators and analyzers | Source generators for boilerplate, Roslyn analyzers for the architecture rules | Done |
 | 3. Delivery pipeline | Reusable build, scan, package and deploy workflows for every generated service | Done |
-| 4. Agent layer | AI agents that add features inside the factory's guardrails | In progress |
-| 5. Portal (optional) | Self-service catalog for creating and finding services | |
+| 4. Agent layer | AI agents that add features inside the factory's guardrails | Done |
+| 5. Portal (optional) | Self-service catalog for creating and finding services | In progress |
+
+## Phase 5: portal
+
+An own portal in this repository rather than Backstage: one .NET app, deployed like a service, with catalog files in
+Backstage's format so that moving to Backstage later stays possible ([details](portal.md)).
+
+- [x] `catalog-info.yaml` (Backstage Component) written into every new service by `Factory.Core`, so by
+  `factory new` (`--no-catalog` to skip), the MCP server's `new_service` and the portal; the templates are unchanged.
+- [x] `src/Factory.Portal`: the services in a GitHub account, read from their `catalog-info.yaml`.
+- [x] A scorecard per service: template version against the pin, CI on the default branch, the factory release its
+  pipeline calls, `AGENTS.md`, and expired `.trivyignore` exceptions.
+- [x] A create form per style, built from `templates.json`, that downloads the new service as a zip.
+- [x] Container image (`PublishContainer`) and `deploy/portal/docker-compose.yml`.
+- [ ] Sign-in with GitHub.
+- [ ] Create the GitHub repository for a new service and push it.
+- [ ] Scorecards for every service on the services page.
 
 ## Phase 4: agent layer
 
