@@ -105,34 +105,54 @@ source. The checks run on generated services instead:
 
 ## Spec Kit
 
-**Deferred:** Phase 4 shipped without it; the plan below is kept for later.
-
 [GitHub Spec Kit](https://github.com/github/spec-kit) runs spec-driven development (constitution, specify, plan,
-tasks, implement) as agent commands. It is language-neutral: nothing in it is specific to .NET, and nothing stops
-it working with a .NET service.
+tasks, implement) as agent commands. It is language-neutral, so the factory adds a **preset per style** in
+[`spec-kit/`](../spec-kit/README.md) rather than a fork: `factory-vsca` and `factory-onion`.
 
-What it needs and does (from its README and docs, December 2026):
+What Spec Kit needs and does (checked with specify-cli 1.5.1, December 2026):
 
-- The `specify` CLI, a Python 3.11+ tool installed with `uv tool install specify-cli` (or pipx).
+- The `specify` CLI, a Python 3.11+ tool: `uv tool install specify-cli` (or pipx). It is released often (1.4.7
+  to 1.5.1 in two weeks); CI pins it.
 - `specify init --here --integration claude` (or `copilot`, `codex`, `cursor-agent`, `none` and many more) adds
-  `.specify/` (templates, scripts, and `memory/constitution.md`) and the agent's `/speckit-*` commands or skills.
-  `--script ps` uses PowerShell 7 scripts, the default on Windows; `--script sh` and `py` exist too.
-- **Presets** change its templates, commands and scripts in layers (`specify preset add --dev ./preset` or
-  `--from <archive-url>`), and **extensions** add commands. An organization can host its own catalog.
+  `.specify/` (templates, scripts, and `memory/constitution.md`) and, for Claude Code, `/speckit-*` skills in
+  `.claude/skills/`. It does not touch `AGENTS.md` or `CLAUDE.md`: only its opt-in `agent-context` extension
+  writes a marked block into the agent's context file.
+- **Presets** change templates, commands and scripts in layers (`specify preset add --dev <folder>` or
+  `--from <https url to a zip>`). A template can be replaced whole or one section at a time (`replace-section`,
+  Spec Kit 1.4.3 and later), and one preset can contribute only one layer per template.
+- Its scripts (bash, PowerShell or Python) compose preset sections at run time with the `python3` on the PATH and
+  PyYAML. On Windows `python3` is often the Microsoft Store alias, and the PowerShell scripts then fail.
 
-### Integration plan (not built)
+### The presets
 
-1. **A factory preset** (`spec-kit/factory-<style>/`), not a fork: a constitution template built from the same
-   facts as `AGENTS.md` (layers, VBB rules, definition of done), and a plan template whose "technical context" is
-   filled in for .NET 11, the style's projects and `dotnet build`/`dotnet test`. The preset's tasks template
-   names the skills (`add-feature-slice`, `add-use-case`) as the unit of work.
-2. **Point the constitution at `AGENTS.md`** rather than copying it, so there is one source of truth. The
-   agent file checks grow to cover the preset's constitution.
-3. **`--agents speckit`** (later): the templates run nothing at generation time; the README explains
-   `specify init --here --integration <agent>` and `specify preset add --from <factory release asset>`.
-4. **Verification**: a CI job that runs `specify init --integration none` and the preset on a generated service
-   and checks the files, without calling an agent.
+- **Constitution** (replaced): adopts `AGENTS.md` as the service's rules instead of copying them, so `AGENTS.md`
+  stays the one source of truth. Its principles name the `AGENTS.md` sections that gate a plan.
+- **Plan** (Technical Context section): .NET 11, the style's dependencies and test stack, `dotnet build` with 0
+  warnings and `dotnet test`, and where the style's code goes.
+- **Tasks** (Path Conventions section): the style's paths, with the service's skills as the unit of work.
 
-Open questions for that work: Spec Kit's release cadence (the docs did not show the latest version), whether its
-Claude Code integration writes to `CLAUDE.md` (its pages did not say), and whether a Python prerequisite is
-acceptable for .NET teams.
+The rest of Spec Kit (its commands and other template sections) is untouched, so its releases flow through.
+
+### Verification and releases
+
+`eng/verify-spec-kit.ps1`, run by the CI job `spec-kit`, packages each preset as `factory-<style>.zip`, generates
+services from the pinned templates with `--agents claude` (default options, and Dapper with the analyzers), runs
+`specify init --here --integration none --script py` and installs the zip with `specify preset add --from`. It
+then checks, without calling an agent:
+
+- Spec Kit changed nothing outside `.specify/`.
+- The constitution is the preset's, names `AGENTS.md` as the source of truth, names only sections the generated
+  `AGENTS.md` has, copies no VBB rule and keeps the placeholders `/speckit-constitution` fills in.
+- The plan and tasks templates, composed by Spec Kit's own resolver, keep Spec Kit's sections; the Technical
+  Context names .NET 11 and the dotnet commands; the tasks name exactly the skills the style's services can have.
+
+On a release tag, the job `spec-kit-release` attaches the zips, stamped with the tag's version, to the tag's
+GitHub release. It only attaches to a release that already exists: if the tag has none, the job skips with a
+notice in its summary, and you create the release and re-run the job. The zips then install with
+`specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/<tag>/factory-<style>.zip`.
+
+### In the templates
+
+The templates do not run Spec Kit or depend on it. Generated services could name the two commands
+(`specify init --here --integration <agent>`, then `specify preset add --from <release asset>`) once a factory
+release carries the presets; see the roadmap.

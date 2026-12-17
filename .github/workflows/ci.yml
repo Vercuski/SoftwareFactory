@@ -58,3 +58,70 @@ jobs:
       - name: Verify templates
         shell: pwsh
         run: ./eng/verify-templates.ps1
+
+  # The Spec Kit presets (spec-kit/), applied to generated services without calling a coding agent.
+  spec-kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+
+      # Spec Kit's scripts compose preset templates with the system Python and PyYAML.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      # setup-uv publishes no floating major tag (v10), so pin the release by commit.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install Spec Kit
+        run: |
+          python -m pip install pyyaml==6.0.5
+          uv tool install specify-cli==1.5.1
+          specify version
+
+      # On a release tag, the packaged presets carry its version.
+      - name: Verify Spec Kit presets
+        shell: pwsh
+        run: ./eng/verify-spec-kit.ps1 -Version '${{ github.ref_type == 'tag' && github.ref_name || '' }}'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spec-kit-presets
+          path: artifacts/spec-kit/*.zip
+          if-no-files-found: error
+
+  # Attaches the preset zips to the tag's GitHub release, so that `specify preset add --from
+  # https://github.com/<owner>/<repo>/releases/download/<tag>/factory-<style>.zip` works. It only attaches to a release
+  # that already exists: create the release for the tag, then re-run this job. (To have CI create a missing release
+  # instead, replace the skip below with: gh release create "$TAG" --verify-tag --title "$TAG" --notes "...")
+  spec-kit-release:
+    if: github.ref_type == 'tag'
+    needs: [build, spec-kit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: spec-kit-presets
+          path: presets
+
+      - name: Attach the presets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            message="No GitHub release exists for $TAG, so the Spec Kit presets were not attached. Create the release for $TAG, then re-run this job."
+            echo "::notice title=Spec Kit presets not attached::$message"
+            echo "### Spec Kit presets not attached" >> "$GITHUB_STEP_SUMMARY"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release upload "$TAG" presets/*.zip --clobber
+          echo "Attached $(ls presets) to the $TAG release." >> "$GITHUB_STEP_SUMMARY"
