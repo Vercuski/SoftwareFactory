@@ -21,9 +21,12 @@
   templates are the only source, checked there and by `eng/verify-templates.ps1` ([details](agent-layer.md#agent-files)).
 - [x] Both templates are published with `--agents` (vsca 3.5.0.1, Onion 4.1.0) and pinned here; now vsca 3.5.2.1 and Onion 4.1.4 (with `Vercuski.BuildingBlocks.Data` 1.1.1 for `--shared-packages`).
 
-Carried over to a later phase:
+- [x] Spec Kit preset per style (`spec-kit/factory-vsca`, `spec-kit/factory-onion`), checked on generated services
+  by `eng/verify-spec-kit.ps1` in CI and attached to each release ([details](agent-layer.md#spec-kit)).
 
-- [ ] Spec Kit preset per style ([plan](agent-layer.md#spec-kit)), deferred.
+Next:
+
+- [ ] Tell generated services about the presets (the two `specify` commands), once a factory release carries them.
 
 ## Phase 3: delivery pipeline
 

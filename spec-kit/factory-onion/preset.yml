@@ -1,0 +1,43 @@
+schema_version: "1.0"
+
+preset:
+  id: "factory-onion"
+  name: "Software Factory: Onion"
+  # The factory's release workflow stamps the release version into the packaged copy.
+  version: "1.0.0"
+  description: "Spec Kit templates for a service generated from the Software Factory's Onion template (.NET 11)"
+  author: "Vercuski"
+  repository: "https://github.com/Vercuski/SoftwareFactory"
+  license: "MIT"
+
+requires:
+  # Section replacement, ignoring HTML comments in the replaced section.
+  speckit_version: ">=1.4.8"
+
+provides:
+  templates:
+    - type: "template"
+      name: "constitution-template"
+      file: "templates/constitution-template.md"
+      description: "A constitution that adopts the service's AGENTS.md as its rules"
+      replaces: "constitution-template"
+
+    - type: "template"
+      name: "plan-template"
+      file: "templates/plan-technical-context.md"
+      description: "Technical context filled in for an Onion service"
+      strategy: "replace-section"
+      selector: "technical-context"
+
+    - type: "template"
+      name: "tasks-template"
+      file: "templates/tasks-path-conventions.md"
+      description: "Onion paths, with the service's skills as the unit of work"
+      strategy: "replace-section"
+      selector: "path-conventions"
+
+tags:
+  - "dotnet"
+  - "clean-architecture"
+  - "onion-architecture"
+  - "software-factory"

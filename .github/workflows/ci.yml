@@ -58,3 +58,62 @@ jobs:
       - name: Verify templates
         shell: pwsh
         run: ./eng/verify-templates.ps1
+
+  # The Spec Kit presets (spec-kit/), applied to generated services without calling a coding agent.
+  spec-kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+
+      # Spec Kit's scripts compose preset templates with the system Python and PyYAML.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v10
+
+      - name: Install Spec Kit
+        run: |
+          python -m pip install pyyaml==6.0.5
+          uv tool install specify-cli==1.5.1
+          specify version
+
+      # On a release tag, the packaged presets carry its version.
+      - name: Verify Spec Kit presets
+        shell: pwsh
+        run: ./eng/verify-spec-kit.ps1 -Version '${{ github.ref_type == 'tag' && github.ref_name || '' }}'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spec-kit-presets
+          path: artifacts/spec-kit/*.zip
+          if-no-files-found: error
+
+  # Attaches the preset zips to the tag's GitHub release, creating the release if the tag has none, so that
+  # `specify preset add --from https://github.com/<owner>/<repo>/releases/download/<tag>/factory-<style>.zip` works.
+  spec-kit-release:
+    if: github.ref_type == 'tag'
+    needs: [build, spec-kit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: spec-kit-presets
+          path: presets
+
+      - name: Attach the presets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes "Spec Kit presets for the Software Factory's styles: see spec-kit/README.md."
+          fi
+          gh release upload "$TAG" presets/*.zip --clobber
