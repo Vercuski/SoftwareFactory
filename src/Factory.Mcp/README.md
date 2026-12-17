@@ -42,4 +42,5 @@ For Claude Code, VS Code, Cursor and other clients, an `.mcp.json` such as:
 ```
 
 `new_service` downloads the pinned template pack from nuget.org on first use, into `~/.factory/templates` (or
-`FACTORY_HOME`). It needs the .NET 11 SDK.
+`FACTORY_HOME`). It needs the .NET 11 SDK. Like `factory new`, it also writes the service's `catalog-info.yaml` for the
+[portal](../../docs/portal.md).

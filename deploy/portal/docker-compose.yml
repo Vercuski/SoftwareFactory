@@ -1,0 +1,28 @@
+# The factory's developer portal on one Docker host (see docs/portal.md). Build the image with
+#   dotnet publish src/Factory.Portal -c Release -t:PublishContainer -p:ContainerRegistry=ghcr.io -p:ContainerRepository=<owner>/factory-portal -p:ContainerImageTag=<tag>
+# or with the factory's container.yml workflow, then deploy this file with deploy-compose.yml (which writes IMAGE_TAG
+# and PORTAL_IMAGE to the .env next to it) or by hand: PORTAL_IMAGE=... IMAGE_TAG=... docker compose up -d
+#
+# The portal has no sign-in yet: reach it only from a network you trust, or behind a proxy that authenticates.
+name: factory-portal
+
+services:
+  portal:
+    image: ${PORTAL_IMAGE:?set PORTAL_IMAGE}:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Portal__GitHub__Owner: ${PORTAL_GITHUB_OWNER:-Vercuski}
+      # Optional, and best set through the DEPLOY_ENV_FILE secret: raises GitHub's limit from 60 to 5,000 requests an
+      # hour and lists private repositories the token can read. A fine-grained token with read access to metadata,
+      # contents and actions is enough.
+      Portal__GitHub__Token: ${PORTAL_GITHUB_TOKEN:-}
+    ports:
+      - "${PORTAL_PORT:-8080}:8080"
+    volumes:
+      # The installed template packs (~/.factory) and ASP.NET Core's data protection keys, which sign the create
+      # form's antiforgery token, survive a new deployment.
+      - portal-home:/home/app
+
+volumes:
+  portal-home:

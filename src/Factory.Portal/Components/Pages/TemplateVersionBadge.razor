@@ -1,0 +1,16 @@
+@inject StyleCatalog Styles
+
+@if (Info.TemplateVersion is { } version)
+{
+    <span>@version</span>
+    @if (Styles.Find(Info.Style ?? string.Empty) is { } style && style.Version != version)
+    {
+        <span class="badge text-bg-warning ms-1" title="The factory pins @style.Version">pin @style.Version</span>
+    }
+}
+
+@code {
+    /// <summary>Gets or sets the service's catalog entry.</summary>
+    [Parameter, EditorRequired]
+    public required CatalogInfo Info { get; set; }
+}

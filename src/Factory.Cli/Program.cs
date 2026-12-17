@@ -6,7 +6,7 @@ StyleCatalog catalog = StyleCatalog.Load();
 switch (CommandLine.Parse(args, catalog))
 {
     case NewCommand command:
-        return (await TemplateRunner.CreateAsync(command.Style, command.Name, command.Output, command.ExtraArguments, capture: false))
+        return (await TemplateRunner.CreateAsync(command.Style, command.Name, command.Output, command.ExtraArguments, capture: false, command.CatalogInfo))
             .ExitCode;
 
     case StylesCommand:

@@ -1,0 +1,65 @@
+@page "/create/{StyleKey}"
+@inject StyleCatalog Styles
+
+<PageTitle>Create a service · Software Factory</PageTitle>
+
+@if (Styles.Find(StyleKey) is not { } style)
+{
+    <h1>Create a service</h1>
+    <div class="alert alert-warning" role="alert">There is no style named @StyleKey. <a href="create">Choose a style</a>.</div>
+}
+else
+{
+    <h1>Create a @style.Key service</h1>
+    <p class="text-muted">@style.Name, from @style.PackageId @style.Version.</p>
+
+    @if (Error is not null)
+    {
+        <div class="alert alert-danger" role="alert" style="white-space: pre-wrap">@Error</div>
+    }
+
+    <form method="post" action="create" class="col-lg-8">
+        <AntiforgeryToken />
+        <input type="hidden" name="@ServiceGenerationEndpoints.StyleField" value="@style.Key" />
+        <div class="mb-3">
+            <label for="name" class="form-label">Name</label>
+            <input id="name" name="@ServiceGenerationEndpoints.NameField" class="form-control" required
+                   pattern="[A-Za-z_][A-Za-z0-9_\-]*(\.[A-Za-z_][A-Za-z0-9_\-]*)*" value="@ServiceName" placeholder="Shop.Orders" />
+            <div class="form-text">It becomes the solution, project and namespace prefix: dot-separated PascalCase parts.</div>
+        </div>
+
+        <h2 class="h5 mt-4">Template options</h2>
+        <div class="row">
+            @foreach (StyleOption option in style.Options)
+            {
+                string id = option.Name.TrimStart('-');
+                <div class="col-md-6 mb-3">
+                    <label for="@id" class="form-label"><code>@option.Name</code></label>
+                    <select id="@id" name="@(ServiceGenerationEndpoints.OptionPrefix + id)" class="form-select">
+                        @foreach (string value in option.AllowedValues)
+                        {
+                            <option value="@value" selected="@(value == option.Default)">@value@(value == option.Default ? " (default)" : string.Empty)</option>
+                        }
+                    </select>
+                </div>
+            }
+        </div>
+
+        <button type="submit" class="btn btn-primary">Create and download</button>
+        <span class="form-text ms-2">The first service of a style takes longer: its template is downloaded from nuget.org.</span>
+    </form>
+}
+
+@code {
+    /// <summary>Gets or sets the style key.</summary>
+    [Parameter]
+    public required string StyleKey { get; set; }
+
+    /// <summary>Gets or sets the name to show again after an error.</summary>
+    [SupplyParameterFromQuery(Name = "name")]
+    public string? ServiceName { get; set; }
+
+    /// <summary>Gets or sets the error to show.</summary>
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+}

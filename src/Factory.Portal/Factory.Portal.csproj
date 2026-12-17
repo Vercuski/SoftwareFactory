@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The factory's developer portal: a catalog of the services in a GitHub account (each repository with a
+    catalog-info.yaml), a scorecard per service, and a form that creates a service from a pinned template and
+    returns it as a zip. See docs/portal.md.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- The web SDK asks for a warning when "dotnet pack Factory.slnx" reaches a project that is not packed. -->
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+    <RootNamespace>Factory.Portal</RootNamespace>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>factory-portal</UserSecretsId>
+  </PropertyGroup>
+
+  <!--
+    dotnet publish -t:PublishContainer builds the image. Creating a service runs `dotnet new`, so the image is based
+    on the SDK image rather than the ASP.NET runtime image.
+  -->
+  <PropertyGroup>
+    <ContainerRepository>factory-portal</ContainerRepository>
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/sdk:11.0</ContainerBaseImage>
+    <ContainerUser>app</ContainerUser>
+  </PropertyGroup>
+  <ItemGroup>
+    <ContainerPort Include="8080" Type="tcp" />
+    <ContainerEnvironmentVariable Include="ASPNETCORE_HTTP_PORTS" Value="8080" />
+    <ContainerEnvironmentVariable Include="DOTNET_NOLOGO" Value="1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Factory.Core/Factory.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Factory.Portal.Tests" />
+  </ItemGroup>
+</Project>

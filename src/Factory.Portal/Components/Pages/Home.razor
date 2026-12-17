@@ -1,0 +1,97 @@
+@page "/"
+@inject ServiceCatalog Catalog
+@inject StyleCatalog Styles
+
+<PageTitle>Services · Software Factory</PageTitle>
+
+<h1>Services</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+else if (snapshot is not null)
+{
+    <p class="text-muted">
+        Repositories of <a href="https://github.com/@snapshot.Owner">@snapshot.Owner</a> with a <code>catalog-info.yaml</code>
+        at their root. Read from GitHub at @snapshot.ReadAt.ToString("HH:mm") UTC.
+        <a href="refresh">Read again</a>
+    </p>
+
+    @if (snapshot.Services.Count == 0)
+    {
+        <div class="alert alert-info" role="status">
+            No repository has a <code>catalog-info.yaml</code> yet. Services created with <code>factory new</code> or on the
+            <a href="create">create page</a> have one: commit it at the root of the service's repository.
+        </div>
+    }
+    else
+    {
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Service</th>
+                    <th>Description</th>
+                    <th>Style</th>
+                    <th>Template</th>
+                    <th>Lifecycle</th>
+                    <th>Owner</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (CatalogEntry entry in snapshot.Services)
+                {
+                    <tr>
+                        <td>
+                            <a href="services/@Uri.EscapeDataString(entry.Repository.Name)">@(entry.Info?.Title ?? entry.Info?.Name ?? entry.Repository.Name)</a>
+                            <div class="small text-muted">@entry.Repository.FullName</div>
+                        </td>
+                        @if (entry.Info is { } info)
+                        {
+                            <td>@info.Description</td>
+                            <td>@info.Style</td>
+                            <td><TemplateVersionBadge Info="info" /></td>
+                            <td>@info.Lifecycle</td>
+                            <td>@info.Owner</td>
+                        }
+                        else
+                        {
+                            <td colspan="5"><span class="badge text-bg-danger">Invalid</span> @entry.Error</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (snapshot.OtherRepositories.Count > 0)
+    {
+        <details class="mt-4">
+            <summary>@snapshot.OtherRepositories.Count other repositories, without a <code>catalog-info.yaml</code></summary>
+            <ul class="mt-2">
+                @foreach (GitHubRepository repository in snapshot.OtherRepositories)
+                {
+                    <li><a href="services/@Uri.EscapeDataString(repository.Name)">@repository.Name</a> <span class="text-muted">@repository.Description</span></li>
+                }
+            </ul>
+        </details>
+    }
+}
+
+@code {
+    private CatalogSnapshot? snapshot;
+    private string? error;
+
+    /// <inheritdoc/>
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            snapshot = await Catalog.GetCatalogAsync(CancellationToken.None);
+        }
+        catch (GitHubApiException exception)
+        {
+            error = exception.Message;
+        }
+    }
+}
