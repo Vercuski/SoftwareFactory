@@ -47,7 +47,7 @@ internal sealed class SignInTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         string location = response.Headers.Location!.ToString();
         Assert.That(location, Does.StartWith("https://github.com/login/oauth/authorize"));
-        Assert.That(location, Does.Contain("client_id=test-client").And.Contain("scope=").And.Contain("repo"));
+        Assert.That(location, Does.Contain("client_id=test-client").And.Contain("scope=repo workflow"));
         Assert.That(github.Requests, Is.Empty, "Nothing is read from GitHub for a visitor.");
     }
 
@@ -115,4 +115,19 @@ internal sealed class SignInTests
     [TestCase(null, "/")]
     public void Return_paths_stay_in_the_portal(string? path, string expected) =>
         Assert.That(PortalAuthentication.LocalPath(path), Is.EqualTo(expected));
+
+    [TestCase("repo,workflow", true)]
+    [TestCase("workflow,repo,read:org", true)]
+    [TestCase("repo", false)]
+    [TestCase(null, false)]
+    public void A_sign_in_needs_every_scope(string? granted, bool enough)
+    {
+        ClaimsIdentity identity = new([new Claim(ClaimTypes.Name, "octocat")], "Cookies");
+        if (granted is not null)
+        {
+            identity.AddClaim(new Claim(PortalAuthentication.ScopesClaim, granted));
+        }
+
+        Assert.That(PortalAuthentication.HasScopes(new ClaimsPrincipal(identity)), Is.EqualTo(enough));
+    }
 }

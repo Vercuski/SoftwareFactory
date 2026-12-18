@@ -101,9 +101,16 @@ To set it up, register a GitHub OAuth app once:
    variables `Portal__AllowedLogins__0`, `Portal__AllowedLogins__1`, ...). In a deployment, put
    `Portal__GitHub__ClientId` and `Portal__GitHub__ClientSecret` in the environment's `DEPLOY_ENV_FILE` secret.
 
-At sign-in the portal asks GitHub for the `repo` scope, which GitHub shows as access to public and private
-repositories. It is the narrowest OAuth scope that lets the portal list private repositories and create a private
-repository; the portal only reads repositories and creates new ones.
+At sign-in the portal asks GitHub for two scopes:
+
+- `repo`, which GitHub shows as access to public and private repositories. It is the narrowest OAuth scope that lets
+  the portal list private repositories and create a private repository.
+- `workflow`, which GitHub shows as permission to update GitHub Action workflows. A service created with
+  `--ci github`, or with the factory's workflows, has `.github/workflows` files, and GitHub answers 404 to a push that
+  writes them without this scope.
+
+The portal only reads repositories and creates new ones. A sign-in from before the portal asked for a scope is sent
+back to GitHub to approve it.
 
 ## Create a repository
 
