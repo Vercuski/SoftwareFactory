@@ -17,10 +17,14 @@ public static class PortalAuthentication
     public const string AllowedLoginPolicy = "AllowedLogin";
 
     /// <summary>
-    /// The OAuth scope requested at sign-in. <c>repo</c> lets the portal list private repositories and create a
-    /// private repository for a new service; it is the narrowest GitHub OAuth scope that does both.
+    /// The OAuth scopes requested at sign-in. <c>repo</c> lets the portal list private repositories and create a
+    /// private repository for a new service; it is the narrowest GitHub OAuth scope that does both. <c>workflow</c>
+    /// lets it write the service's <c>.github/workflows</c> files: without it GitHub answers 404 to the push.
     /// </summary>
-    public const string Scope = "repo";
+    public static readonly IReadOnlyList<string> Scopes = ["repo", "workflow"];
+
+    /// <summary>The claim that records the scopes GitHub granted at sign-in, as GitHub lists them (comma-separated).</summary>
+    public const string ScopesClaim = "urn:github:scopes";
 
     /// <summary>Adds cookie authentication with GitHub sign-in when it is configured, and authorization.</summary>
     /// <param name="services">The services.</param>
@@ -50,12 +54,36 @@ public static class PortalAuthentication
                 cookie.Cookie.Name = "factory-portal";
                 cookie.Cookie.HttpOnly = true;
                 cookie.Cookie.SameSite = SameSiteMode.Lax;
+
+                // A sign-in from before a scope was added has a token without it: sign in again to grant it.
+                cookie.Events.OnValidatePrincipal = async context =>
+                {
+                    if (!HasScopes(context.Principal))
+                    {
+                        context.RejectPrincipal();
+                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+                    }
+                };
             })
             .AddGitHub(github =>
             {
                 github.ClientId = options.GitHub.ClientId!;
                 github.ClientSecret = options.GitHub.ClientSecret!;
-                github.Scope.Add(Scope);
+                foreach (string scope in Scopes)
+                {
+                    github.Scope.Add(scope);
+                }
+
+                github.Events.OnCreatingTicket = context =>
+                {
+                    if (context.TokenResponse.Response?.RootElement.TryGetProperty("scope", out System.Text.Json.JsonElement granted) == true
+                        && granted.GetString() is { } scopes)
+                    {
+                        context.Identity?.AddClaim(new Claim(ScopesClaim, scopes));
+                    }
+
+                    return Task.CompletedTask;
+                };
 
                 // The access token goes into the authentication cookie, which Data Protection encrypts, so that
                 // GitHub calls are made as the signed-in user.
@@ -72,6 +100,15 @@ public static class PortalAuthentication
             authorization.FallbackPolicy = allowed;
         });
         return services;
+    }
+
+    /// <summary>Whether GitHub granted a signed-in user every scope in <see cref="Scopes"/>.</summary>
+    /// <param name="user">The user.</param>
+    /// <returns>True when the user's token has them all.</returns>
+    public static bool HasScopes(ClaimsPrincipal? user)
+    {
+        string[] granted = user?.FindFirstValue(ScopesClaim)?.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        return Scopes.All(scope => granted.Contains(scope, StringComparer.Ordinal));
     }
 
     /// <summary>Returns the GitHub login of a signed-in user, or null.</summary>

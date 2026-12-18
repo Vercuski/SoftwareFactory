@@ -104,6 +104,14 @@ public sealed partial class RepositoryPublisher(
                     (int files, string commit) = await PushAsync(repository, folder, message, token, started).ConfigureAwait(false);
                     return new PublishedRepository(repository, files, commit);
                 }
+                catch (GitHubApiException exception) when (exception.StatusCode == HttpStatusCode.NotFound
+                    && Directory.Exists(Path.Combine(folder, ".github", "workflows")))
+                {
+                    throw new ServiceRequestException(
+                        $"{repository.FullName} was created, but GitHub refused the push: {exception.Message} "
+                        + "The service has GitHub Actions workflows, which need the 'workflow' permission: sign out, sign in again and approve it, "
+                        + "then select Create repository again with the same name to finish the repository.");
+                }
                 catch (GitHubApiException exception)
                 {
                     throw new ServiceRequestException(
