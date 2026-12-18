@@ -121,8 +121,14 @@ description, and **Private** (on by default). **Create repository**:
    order marks; other files are sent as blobs. `*.sh` files are marked executable.
 4. Opens the new service's page, and the services page lists it at once.
 
-The service is created before the repository, so a failing `dotnet new` leaves nothing behind. If GitHub refuses the
-push after the repository was created, the form says so: delete the empty repository and try again.
+The service is created before the repository, so a failing `dotnet new` leaves nothing behind.
+
+For a few seconds after it creates a repository, GitHub can answer 404 (or 409) to the Git Data API, until every copy
+of the new repository has caught up. The portal tries each push step again after 0.5, 1, 2, 4, 8 and 15 seconds
+(about 30 seconds in all) before it gives up; only push steps are retried, since elsewhere a 404 means not found.
+If the push still fails, the form says so: select **Create repository** again with the same name. When a repository by
+that name exists and holds nothing, or nothing but `catalog-info.yaml`, the portal pushes the service into it instead
+of failing, so there is nothing to delete by hand. A repository with anything else in it is never written to.
 
 ## Settings
 
