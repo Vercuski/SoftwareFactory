@@ -1,0 +1,26 @@
+@page "/access-denied"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@using Factory.Portal.Auth
+
+<PageTitle>Not allowed · Software Factory</PageTitle>
+
+<h1>Not allowed</h1>
+<p>
+    @if (PortalAuthentication.Login(HttpContext?.User) is { } login)
+    {
+        <span>The GitHub login <strong>@login</strong> is not one of this portal's allowed logins (<code>Portal:AllowedLogins</code>).</span>
+    }
+    else
+    {
+        <span>You need to sign in with an allowed GitHub login.</span>
+    }
+</p>
+<form method="post" action="signout">
+    <AntiforgeryToken />
+    <button type="submit" class="btn btn-outline-secondary">Sign out and use another account</button>
+</form>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+}

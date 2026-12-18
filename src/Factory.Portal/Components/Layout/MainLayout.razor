@@ -1,4 +1,7 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@using Factory.Portal.Auth
+@using Microsoft.Extensions.Options
+@inject IOptions<PortalOptions> Options
 
 <div class="page">
     <div class="sidebar">
@@ -7,11 +10,38 @@
 
     <main>
         <div class="top-row px-4">
+            @if (Options.Value.SignInConfigured)
+            {
+                @if (PortalAuthentication.Login(HttpContext?.User) is { } login)
+                {
+                    <span class="me-3">Signed in as <strong>@login</strong></span>
+                    <form method="post" action="signout" class="d-inline">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn btn-link p-0 me-3">Sign out</button>
+                    </form>
+                }
+                else
+                {
+                    <a class="me-3" href="signin">Sign in with GitHub</a>
+                }
+            }
             <a href="https://github.com/Vercuski/SoftwareFactory/blob/main/docs/portal.md" target="_blank">About the portal</a>
         </div>
 
         <article class="content px-4">
+            @if (!Options.Value.SignInConfigured)
+            {
+                <div class="alert alert-secondary py-2 small" role="note">
+                    GitHub sign-in is not set up, so anyone who can reach this portal can use it, and it cannot create
+                    repositories. <a href="https://github.com/Vercuski/SoftwareFactory/blob/main/docs/portal.md#sign-in-with-github">Set it up</a>.
+                </div>
+            }
             @Body
         </article>
     </main>
 </div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+}

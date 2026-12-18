@@ -36,6 +36,7 @@ else if (snapshot is not null)
                     <th>Template</th>
                     <th>Lifecycle</th>
                     <th>Owner</th>
+                    <th>Scorecard</th>
                 </tr>
             </thead>
             <tbody>
@@ -58,10 +59,18 @@ else if (snapshot is not null)
                         {
                             <td colspan="5"><span class="badge text-bg-danger">Invalid</span> @entry.Error</td>
                         }
+                        <td><ScorecardSummary Checks="@(scorecards?.GetValueOrDefault(entry.Repository.Name))" /></td>
                     </tr>
                 }
             </tbody>
         </table>
+        @if (scorecards is null)
+        {
+            <p class="small text-muted">
+                Scorecards are left out here without a GitHub token: each takes about six requests, and GitHub allows 60
+                an hour without one. Sign in, or set <code>Portal__GitHub__Token</code>, to see them; each service's page has its own.
+            </p>
+        }
     }
 
     @if (snapshot.OtherRepositories.Count > 0)
@@ -80,6 +89,7 @@ else if (snapshot is not null)
 
 @code {
     private CatalogSnapshot? snapshot;
+    private IReadOnlyDictionary<string, IReadOnlyList<CheckResult>>? scorecards;
     private string? error;
 
     /// <inheritdoc/>
@@ -88,6 +98,7 @@ else if (snapshot is not null)
         try
         {
             snapshot = await Catalog.GetCatalogAsync(CancellationToken.None);
+            scorecards = await Catalog.GetScorecardsAsync(snapshot.Services, CancellationToken.None);
         }
         catch (GitHubApiException exception)
         {

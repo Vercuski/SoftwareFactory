@@ -1,0 +1,114 @@
+using System.Security.Claims;
+using AspNet.Security.OAuth.GitHub;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+
+namespace Factory.Portal.Auth;
+
+/// <summary>
+/// GitHub sign-in. When <see cref="PortalOptions.SignInConfigured"/> is false the portal runs as before, without
+/// sign-in, and cannot create repositories. When it is true, every page needs a signed-in user whose login is in
+/// <see cref="PortalOptions.AllowedLogins"/>, and the portal calls GitHub with that user's token.
+/// </summary>
+public static class PortalAuthentication
+{
+    /// <summary>The policy that admits signed-in users with an allowed login.</summary>
+    public const string AllowedLoginPolicy = "AllowedLogin";
+
+    /// <summary>
+    /// The OAuth scope requested at sign-in. <c>repo</c> lets the portal list private repositories and create a
+    /// private repository for a new service; it is the narrowest GitHub OAuth scope that does both.
+    /// </summary>
+    public const string Scope = "repo";
+
+    /// <summary>Adds cookie authentication with GitHub sign-in when it is configured, and authorization.</summary>
+    /// <param name="services">The services.</param>
+    /// <param name="options">The portal settings, as configured at startup.</param>
+    /// <returns>The services.</returns>
+    public static IServiceCollection AddPortalAuthentication(this IServiceCollection services, PortalOptions options)
+    {
+        services.AddHttpContextAccessor();
+        if (!options.SignInConfigured)
+        {
+            services.AddAuthentication();
+            services.AddAuthorization();
+            return services;
+        }
+
+        services.AddAuthentication(authentication =>
+            {
+                authentication.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+                authentication.DefaultChallengeScheme = GitHubAuthenticationDefaults.AuthenticationScheme;
+            })
+            .AddCookie(cookie =>
+            {
+                cookie.LoginPath = "/signin";
+                cookie.AccessDeniedPath = "/access-denied";
+                cookie.ExpireTimeSpan = TimeSpan.FromHours(8);
+                cookie.SlidingExpiration = true;
+                cookie.Cookie.Name = "factory-portal";
+                cookie.Cookie.HttpOnly = true;
+                cookie.Cookie.SameSite = SameSiteMode.Lax;
+            })
+            .AddGitHub(github =>
+            {
+                github.ClientId = options.GitHub.ClientId!;
+                github.ClientSecret = options.GitHub.ClientSecret!;
+                github.Scope.Add(Scope);
+
+                // The access token goes into the authentication cookie, which Data Protection encrypts, so that
+                // GitHub calls are made as the signed-in user.
+                github.SaveTokens = true;
+            });
+
+        services.AddAuthorization(authorization =>
+        {
+            AuthorizationPolicy allowed = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => options.IsAllowed(Login(context.User)))
+                .Build();
+            authorization.AddPolicy(AllowedLoginPolicy, allowed);
+            authorization.FallbackPolicy = allowed;
+        });
+        return services;
+    }
+
+    /// <summary>Returns the GitHub login of a signed-in user, or null.</summary>
+    /// <param name="user">The user.</param>
+    /// <returns>The login.</returns>
+    public static string? Login(ClaimsPrincipal? user) =>
+        user?.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.Name) : null;
+
+    /// <summary>Maps <c>GET /signin</c> and <c>POST /signout</c>.</summary>
+    /// <param name="endpoints">The app.</param>
+    /// <param name="options">The portal settings, as configured at startup.</param>
+    /// <returns>The app.</returns>
+    public static IEndpointRouteBuilder MapPortalSignIn(this IEndpointRouteBuilder endpoints, PortalOptions options)
+    {
+        if (!options.SignInConfigured)
+        {
+            return endpoints;
+        }
+
+        endpoints.MapGet("/signin", (string? returnUrl) =>
+                Results.Challenge(new AuthenticationProperties { RedirectUri = LocalPath(returnUrl) }, [GitHubAuthenticationDefaults.AuthenticationScheme]))
+            .AllowAnonymous();
+
+        // A form post, so another site cannot sign the user out with a link; the antiforgery check applies.
+        endpoints.MapPost("/signout", async (HttpContext context) =>
+            {
+                await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+                return Results.LocalRedirect("/");
+            })
+            .AllowAnonymous()
+            .WithMetadata(new Microsoft.AspNetCore.Antiforgery.RequireAntiforgeryTokenAttribute());
+        return endpoints;
+    }
+
+    /// <summary>Returns <paramref name="path"/> when it is a path in this app, otherwise <c>/</c>.</summary>
+    /// <param name="path">A path from a query string.</param>
+    /// <returns>A path that cannot lead to another site.</returns>
+    public static string LocalPath(string? path) =>
+        path is { Length: > 0 } && path[0] == '/' && (path.Length == 1 || (path[1] != '/' && path[1] != '\\')) ? path : "/";
+}

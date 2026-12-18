@@ -17,6 +17,12 @@ else
 {
     ServiceFacts facts = details.Facts;
     CatalogInfo? info = facts.Catalog;
+    @if (Created is { } files)
+    {
+        <div class="alert alert-success" role="status">
+            Created <a href="@facts.Repository.HtmlUrl">@facts.Repository.FullName</a> with @files files in its first commit.
+        </div>
+    }
     <h1>@(info?.Title ?? info?.Name ?? facts.Repository.Name)</h1>
     <p class="lead">@(info?.Description ?? facts.Repository.Description)</p>
 
@@ -68,6 +74,10 @@ else
     /// <summary>Gets or sets the repository name.</summary>
     [Parameter]
     public required string Name { get; set; }
+
+    /// <summary>Gets or sets how many files a repository just created has, to say so.</summary>
+    [SupplyParameterFromQuery(Name = "created")]
+    public int? Created { get; set; }
 
     /// <inheritdoc/>
     protected override async Task OnParametersSetAsync()

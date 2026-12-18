@@ -5,6 +5,7 @@
   <ItemGroup>
     <!-- Defined in Factory.Sdk.props, so the factory and the SDK it ships always use the same MinVer. -->
     <PackageVersion Include="MinVer" Version="$(FactoryMinVerVersion)" />
+    <PackageVersion Include="AspNet.Security.OAuth.GitHub" Version="11.0.1" />
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />

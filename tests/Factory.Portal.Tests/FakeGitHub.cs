@@ -10,6 +10,9 @@ internal sealed class FakeGitHub : HttpMessageHandler
 
     public List<string> Requests { get; } = [];
 
+    /// <summary>Gets each request as method, path and query, body, and Authorization header.</summary>
+    public List<(HttpMethod Method, string Path, string? Body, string? Authorization)> Calls { get; } = [];
+
     /// <summary>Answers requests for <paramref name="pathAndQuery"/> with <paramref name="body"/>.</summary>
     public FakeGitHub Json(string pathAndQuery, string body, string? link = null) =>
         Route(pathAndQuery, () =>
@@ -33,20 +36,27 @@ internal sealed class FakeGitHub : HttpMessageHandler
         return this;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         string key = request.RequestUri!.PathAndQuery;
+        string? body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         lock (Requests)
         {
             Requests.Add(key);
+            Calls.Add((request.Method, key, body, request.Headers.Authorization?.ToString()));
         }
 
-        HttpResponseMessage response = routes.TryGetValue(key, out Func<HttpResponseMessage>? respond)
+        string route = request.Method == HttpMethod.Get ? key : $"{request.Method} {key}";
+        HttpResponseMessage response = routes.TryGetValue(route, out Func<HttpResponseMessage>? respond)
             ? respond()
             : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"message":"Not Found"}""") };
         response.RequestMessage = request;
-        return Task.FromResult(response);
+        return response;
     }
+
+    /// <summary>Answers a request other than GET, such as <c>POST /user/repos</c>, with JSON.</summary>
+    public FakeGitHub Answer(HttpMethod method, string pathAndQuery, string body, HttpStatusCode status = HttpStatusCode.Created) =>
+        Route($"{method} {pathAndQuery}", () => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
 
     public static string Repository(string name, string owner = "acme", bool archived = false) =>
         System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>

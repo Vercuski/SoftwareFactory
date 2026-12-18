@@ -1,5 +1,6 @@
 using Factory.Core;
 using Factory.Portal;
+using Factory.Portal.Auth;
 using Factory.Portal.Catalog;
 using Factory.Portal.Components;
 using Factory.Portal.Creation;
@@ -18,6 +19,10 @@ builder.Services.AddOptions<PortalOptions>()
     .Validate(options => !string.IsNullOrWhiteSpace(options.GitHub.Owner), "Set Portal:GitHub:Owner to the GitHub user or organization to list.")
     .ValidateOnStart();
 
+// Sign-in is set up, or not, once at startup: it decides which endpoints need a signed-in user.
+PortalOptions startupOptions = builder.Configuration.GetSection(PortalOptions.SectionName).Get<PortalOptions>() ?? new PortalOptions();
+builder.Services.AddPortalAuthentication(startupOptions);
+
 builder.Services.AddSingleton(StyleCatalog.Load());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
@@ -25,11 +30,15 @@ builder.Services.AddHttpClient<GitHubClient>((services, http) =>
 {
     GitHubOptions github = services.GetRequiredService<IOptions<PortalOptions>>().Value.GitHub;
     GitHubClient.Configure(http, github);
-});
+}).AddHttpMessageHandler<GitHubTokenHandler>();
+builder.Services.AddScoped<GitHubAccess>();
+builder.Services.AddTransient<GitHubTokenHandler>();
 builder.Services.AddScoped<ServiceCatalog>();
 builder.Services.AddSingleton<ServiceGenerator>();
+builder.Services.AddScoped<RepositoryPublisher>();
 
 builder.Services.AddRazorComponents();
+builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHealthChecks();
 
 WebApplication app = builder.Build();
@@ -40,11 +49,15 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapStaticAssets();
-app.MapHealthChecks("/health");
+app.MapStaticAssets().AllowAnonymous();
+app.MapHealthChecks("/health").AllowAnonymous();
+app.MapPortalSignIn(startupOptions);
 app.MapServiceGeneration();
+app.MapRepositoryCreation(startupOptions);
 app.MapRefresh();
 app.MapRazorComponents<App>();
 

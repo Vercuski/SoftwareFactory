@@ -34,12 +34,14 @@ public sealed record ServiceDetails(ServiceFacts Facts, IReadOnlyList<CheckResul
 /// cached for <see cref="PortalOptions.CacheMinutes"/>, because without a token GitHub allows 60 requests an hour.
 /// </summary>
 /// <param name="github">The GitHub API.</param>
+/// <param name="access">Who GitHub is called as.</param>
 /// <param name="cache">The cache.</param>
 /// <param name="styles">The factory's style catalog.</param>
 /// <param name="options">The portal settings.</param>
 /// <param name="time">The clock.</param>
 public sealed class ServiceCatalog(
     GitHubClient github,
+    GitHubAccess access,
     IMemoryCache cache,
     StyleCatalog styles,
     IOptions<PortalOptions> options,
@@ -47,6 +49,9 @@ public sealed class ServiceCatalog(
 {
     // Archived repositories are left out; reading each repository's catalog-info.yaml is one request.
     private const int ParallelRequests = 8;
+
+    // A service page takes about six requests, so the services page reads fewer services at once.
+    private const int ParallelScorecards = 4;
 
     private TimeSpan CacheFor => TimeSpan.FromMinutes(options.Value.CacheMinutes);
 
@@ -63,6 +68,39 @@ public sealed class ServiceCatalog(
     public Task<ServiceDetails?> GetServiceAsync(string name, CancellationToken cancellationToken) =>
         CachedAsync($"service:{name.ToUpperInvariant()}", token => ReadServiceAsync(name, token), cancellationToken);
 
+    /// <summary>
+    /// Reads the scorecard of each service. It needs about six requests per service, so it is only done when GitHub is
+    /// called with a token; without one it returns null.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="cancellationToken">A token that stops the requests.</param>
+    /// <returns>Each service's checks by repository name, or null without a token.</returns>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<CheckResult>>?> GetScorecardsAsync(
+        IReadOnlyList<CatalogEntry> services, CancellationToken cancellationToken)
+    {
+        if (!access.HasToken)
+        {
+            return null;
+        }
+
+        Dictionary<string, IReadOnlyList<CheckResult>> scorecards = new(StringComparer.OrdinalIgnoreCase);
+        await Parallel.ForEachAsync(
+            services,
+            new ParallelOptions { MaxDegreeOfParallelism = ParallelScorecards, CancellationToken = cancellationToken },
+            async (entry, token) =>
+            {
+                ServiceDetails? details = await GetServiceAsync(entry.Repository.Name, token).ConfigureAwait(false);
+                if (details is not null)
+                {
+                    lock (scorecards)
+                    {
+                        scorecards[entry.Repository.Name] = details.Checks;
+                    }
+                }
+            }).ConfigureAwait(false);
+        return scorecards;
+    }
+
     /// <summary>Forgets what was read, so that the next request reads GitHub again.</summary>
     public void Refresh()
     {
@@ -74,7 +112,7 @@ public sealed class ServiceCatalog(
 
     private async Task<CatalogSnapshot> ReadCatalogAsync(CancellationToken cancellationToken)
     {
-        IReadOnlyList<GitHubRepository> repositories = await github.ListRepositoriesAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<GitHubRepository> repositories = await github.ListRepositoriesAsync(access.HasToken, cancellationToken).ConfigureAwait(false);
         List<GitHubRepository> active = [.. repositories.Where(repository => !repository.Archived)];
         CatalogEntry?[] entries = new CatalogEntry?[active.Count];
         await Parallel.ForEachAsync(
@@ -138,8 +176,9 @@ public sealed class ServiceCatalog(
         return Scorecard.NewestReleaseTag(tags.Select(tag => tag.Name));
     }
 
-    private async Task<T> CachedAsync<T>(string key, Func<CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    private async Task<T> CachedAsync<T>(string name, Func<CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
+        string key = $"{access.CacheScope}:{name}";
         if (cache.TryGetValue(key, out T? cached))
         {
             return cached!;

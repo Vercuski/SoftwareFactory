@@ -1,5 +1,7 @@
 @page "/create/{StyleKey}"
 @inject StyleCatalog Styles
+@inject GitHubAccess Access
+@inject Microsoft.Extensions.Options.IOptions<PortalOptions> Options
 
 <PageTitle>Create a service · Software Factory</PageTitle>
 
@@ -45,8 +47,51 @@ else
             }
         </div>
 
-        <button type="submit" class="btn btn-primary">Create and download</button>
-        <span class="form-text ms-2">The first service of a style takes longer: its template is downloaded from nuget.org.</span>
+        <h2 class="h5 mt-4">Create it</h2>
+        <p class="form-text">The first service of a style takes longer: its template is downloaded from nuget.org.</p>
+        <div class="mb-4">
+            <button type="submit" class="btn btn-outline-primary">Download as a zip</button>
+        </div>
+
+        @if (Access.Login is { } login)
+        {
+            <fieldset class="border rounded p-3">
+                <legend class="h6 float-none w-auto px-2">Or create a GitHub repository</legend>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="repository" class="form-label">Repository</label>
+                        <div class="input-group">
+                            <span class="input-group-text">@Options.Value.GitHub.Owner/</span>
+                            <input id="repository" name="@RepositoryEndpoints.RepositoryField" class="form-control" pattern="[A-Za-z0-9._\-]{1,100}" placeholder="the service name" />
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <input id="description" name="@RepositoryEndpoints.DescriptionField" class="form-control" maxlength="350" />
+                    </div>
+                </div>
+                <div class="form-check mb-3">
+                    <input id="private" name="@RepositoryEndpoints.PrivateField" class="form-check-input" type="checkbox" value="true" checked />
+                    <label for="private" class="form-check-label">Private</label>
+                </div>
+                <button type="submit" class="btn btn-primary" formaction="create/repository">Create repository</button>
+                <span class="form-text ms-2">
+                    Creates the repository as @login, pushes the service as its first commit, with
+                    <code>catalog-info.yaml</code> owned by <code>user:@login</code>, and adds it to the catalog.
+                </span>
+            </fieldset>
+        }
+        else if (Options.Value.SignInConfigured)
+        {
+            <div class="alert alert-info" role="note"><a href="signin?returnUrl=@Uri.EscapeDataString("/create/" + style.Key)">Sign in with GitHub</a> to create a repository for the service.</div>
+        }
+        else
+        {
+            <div class="alert alert-secondary" role="note">
+                Creating a GitHub repository for the service needs GitHub sign-in, which is not set up
+                (<a href="https://github.com/Vercuski/SoftwareFactory/blob/main/docs/portal.md#sign-in-with-github">how</a>).
+            </div>
+        }
     </form>
 }
 
