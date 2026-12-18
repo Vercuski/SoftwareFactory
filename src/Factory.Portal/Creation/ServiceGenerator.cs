@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using Factory.Core;
+using Factory.Portal.Auth;
 using Factory.Portal.Catalog;
+using Factory.Portal.GitHub;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Factory.Portal.Creation;
@@ -9,7 +11,14 @@ namespace Factory.Portal.Creation;
 /// <param name="Style">The style key.</param>
 /// <param name="Name">The service name.</param>
 /// <param name="Options">The template options, as option name to value.</param>
-public sealed record ServiceRequest(string Style, string Name, IReadOnlyDictionary<string, string> Options);
+/// <param name="Owner">The catalog entry's owner, such as <c>user:octocat</c>, or null to leave it unknown.</param>
+/// <param name="ProjectSlug">The GitHub repository the service will live in, as <c>owner/name</c>, or null.</param>
+public sealed record ServiceRequest(
+    string Style,
+    string Name,
+    IReadOnlyDictionary<string, string> Options,
+    string? Owner = null,
+    string? ProjectSlug = null);
 
 /// <summary>A request that cannot be carried out, with the reason to show.</summary>
 /// <param name="message">What is wrong with the request.</param>
@@ -36,7 +45,27 @@ public sealed partial class ServiceGenerator(StyleCatalog styles, ILogger<Servic
     /// <param name="cancellationToken">A token that stops `dotnet new`.</param>
     /// <returns>The zip.</returns>
     /// <exception cref="ServiceRequestException">The style, name or options are not valid, or `dotnet new` failed.</exception>
-    public async Task<ServiceArchive> CreateAsync(ServiceRequest request, CancellationToken cancellationToken)
+    public Task<ServiceArchive> CreateAsync(ServiceRequest request, CancellationToken cancellationToken) =>
+        GenerateAsync(
+            request,
+            async (folder, token) =>
+            {
+                using MemoryStream zip = new();
+                await ZipFile.CreateFromDirectoryAsync(folder, zip, CompressionLevel.Optimal, includeBaseDirectory: true, token).ConfigureAwait(false);
+                return new ServiceArchive($"{request.Name}.zip", zip.ToArray());
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Creates the service in a temporary folder, hands the folder to <paramref name="use"/>, and deletes it afterwards.
+    /// </summary>
+    /// <typeparam name="T">What <paramref name="use"/> makes of the service.</typeparam>
+    /// <param name="request">The request.</param>
+    /// <param name="use">What to do with the service's folder.</param>
+    /// <param name="cancellationToken">A token that stops `dotnet new`.</param>
+    /// <returns>What <paramref name="use"/> returned.</returns>
+    /// <exception cref="ServiceRequestException">The style, name or options are not valid, or `dotnet new` failed.</exception>
+    public async Task<T> GenerateAsync<T>(ServiceRequest request, Func<string, CancellationToken, Task<T>> use, CancellationToken cancellationToken)
     {
         Style style = styles.Find(request.Style)
             ?? throw new ServiceRequestException($"Unknown style '{request.Style}'. Choose one of: {string.Join(", ", styles.Styles.Select(s => s.Key))}.");
@@ -72,13 +101,34 @@ public sealed partial class ServiceGenerator(StyleCatalog styles, ILogger<Servic
                 throw new ServiceRequestException($"dotnet new failed with exit code {result.ExitCode}:\n{tail}");
             }
 
-            using MemoryStream zip = new();
-            await ZipFile.CreateFromDirectoryAsync(output, zip, CompressionLevel.Optimal, includeBaseDirectory: true, cancellationToken).ConfigureAwait(false);
-            return new ServiceArchive($"{request.Name}.zip", zip.ToArray());
+            if (request.Owner is not null || request.ProjectSlug is not null)
+            {
+                CatalogInfo info = CatalogInfo.ForNewService(style, request.Name, arguments);
+                Dictionary<string, string> annotations = new(info.Annotations, StringComparer.Ordinal);
+                if (request.ProjectSlug is not null)
+                {
+                    annotations[CatalogInfo.ProjectSlugAnnotation] = request.ProjectSlug;
+                }
+
+                info = info with { Owner = request.Owner ?? info.Owner, Annotations = annotations };
+                await File.WriteAllTextAsync(Path.Combine(output, CatalogInfo.FileName), info.ToYaml(), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            gate.Release();
+            TryDelete(work);
+            throw;
+        }
+
+        // The template lock is released before the folder is used, so a slow push does not hold up other requests.
+        gate.Release();
+        try
+        {
+            return await use(output, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            gate.Release();
             TryDelete(work);
         }
     }
@@ -135,7 +185,10 @@ public static class ServiceGenerationEndpoints
     public static IEndpointConventionBuilder MapServiceGeneration(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapPost("/create", CreateAsync).DisableRequestTimeout();
 
-    private static async Task<IResult> CreateAsync([FromForm] IFormCollection form, ServiceGenerator generator, CancellationToken cancellationToken)
+    /// <summary>Reads the service part of the create form.</summary>
+    /// <param name="form">The posted form.</param>
+    /// <returns>The request.</returns>
+    public static ServiceRequest ReadRequest(IFormCollection form)
     {
         Dictionary<string, string> options = new(StringComparer.Ordinal);
         foreach ((string key, Microsoft.Extensions.Primitives.StringValues value) in form)
@@ -146,7 +199,27 @@ public static class ServiceGenerationEndpoints
             }
         }
 
-        ServiceRequest request = new(form[StyleField].ToString(), form[NameField].ToString().Trim(), options);
+        return new ServiceRequest(form[StyleField].ToString(), form[NameField].ToString().Trim(), options);
+    }
+
+    /// <summary>Sends the browser back to the style's form, with the name it entered and the reason.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="error">Why it failed.</param>
+    /// <returns>The redirect.</returns>
+    public static IResult BackToForm(ServiceRequest request, string error) =>
+        Results.LocalRedirect($"/create/{Uri.EscapeDataString(request.Style)}?name={Uri.EscapeDataString(request.Name)}&error={Uri.EscapeDataString(error)}");
+
+    private static async Task<IResult> CreateAsync(
+        [FromForm] IFormCollection form, ServiceGenerator generator, GitHubAccess access, CancellationToken cancellationToken)
+    {
+        ServiceRequest request = ReadRequest(form);
+
+        // A signed-in user owns what they create.
+        if (access.Login is { } login)
+        {
+            request = request with { Owner = $"user:{login}" };
+        }
+
         try
         {
             ServiceArchive archive = await generator.CreateAsync(request, cancellationToken).ConfigureAwait(false);
@@ -154,8 +227,7 @@ public static class ServiceGenerationEndpoints
         }
         catch (ServiceRequestException exception)
         {
-            string style = Uri.EscapeDataString(request.Style);
-            return Results.Redirect($"/create/{style}?name={Uri.EscapeDataString(request.Name)}&error={Uri.EscapeDataString(exception.Message)}");
+            return BackToForm(request, exception.Message);
         }
     }
 }
@@ -170,9 +242,6 @@ public static class RefreshEndpoints
         endpoints.MapGet("/refresh", (string? to, ServiceCatalog catalog) =>
         {
             catalog.Refresh();
-
-            // Only a path in this app, never another site.
-            bool local = to is { Length: > 0 } && to[0] == '/' && (to.Length == 1 || (to[1] != '/' && to[1] != '\\'));
-            return Results.LocalRedirect(local ? to! : "/");
+            return Results.LocalRedirect(PortalAuthentication.LocalPath(to));
         });
 }

@@ -31,22 +31,36 @@ internal sealed class PortalPagesTests
     private FakeGitHub fake = null!;
     private WebApplicationFactory<Program> factory = null!;
 
-    [SetUp]
-    public void SetUp()
-    {
-        fake = new FakeGitHub()
+    internal static FakeGitHub Acme() => new FakeGitHub()
             .Json("/users/acme/repos?type=owner&per_page=100", $"[{FakeGitHub.Repository("orders")},{FakeGitHub.Repository("notes")},{FakeGitHub.Repository("old", archived: true)}]")
             .Json("/repos/acme/orders", FakeGitHub.Repository("orders"))
             .File("acme/orders", "catalog-info.yaml", OrdersCatalogInfo)
             .File("acme/orders", "AGENTS.md", "# Agents")
             .File("acme/orders", ".trivyignore", "CVE-2026-1 exp:2020-01-01\n")
-            .Json("/repos/Vercuski/SoftwareFactory/tags?per_page=100", """[{"name":"v1.2.1"},{"name":"v1.2.0"}]""");
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            .Json("/repos/Vercuski/SoftwareFactory/tags?per_page=100", """[{"name":"v1.2.1"},{"name":"v1.2.0"}]""")
+            .Json("/user/repos?affiliation=owner,organization_member&per_page=100", $"[{FakeGitHub.Repository("orders")},{FakeGitHub.Repository("notes")}]");
+
+    /// <summary>The portal against <paramref name="github"/>, with the owner acme and no sign-in unless a setting adds it.</summary>
+    internal static WebApplicationFactory<Program> Portal(FakeGitHub github, params (string Key, string Value)[] settings) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Portal:GitHub:Owner", "acme");
             builder.UseSetting("Portal:GitHub:Token", string.Empty);
-            builder.ConfigureServices(services => services.AddHttpClient<GitHubClient>().ConfigurePrimaryHttpMessageHandler(() => fake));
+            builder.UseSetting("Portal:GitHub:ClientId", string.Empty);
+            builder.UseSetting("Portal:GitHub:ClientSecret", string.Empty);
+            foreach ((string key, string value) in settings)
+            {
+                builder.UseSetting(key, value);
+            }
+
+            builder.ConfigureServices(services => services.AddHttpClient<GitHubClient>().ConfigurePrimaryHttpMessageHandler(() => github));
         });
+
+    [SetUp]
+    public void SetUp()
+    {
+        fake = Acme();
+        factory = Portal(fake);
     }
 
     [TearDown]
@@ -68,6 +82,56 @@ internal sealed class PortalPagesTests
         Assert.That(page, Does.Contain(">notes</a>"));
         Assert.That(page, Does.Not.Contain(">old</a>"), "Archived repositories are left out.");
         Assert.That(page, Does.Contain($"pin {StyleCatalog.Load().Find("vsca")!.Version}"));
+    }
+
+    [Test]
+    public async Task Without_a_token_the_services_page_leaves_out_scorecards()
+    {
+        using HttpClient client = factory.CreateClient();
+
+        string page = await client.GetStringAsync(new Uri("/", UriKind.Relative));
+
+        Assert.That(page, Does.Contain("Scorecards are left out here without a GitHub token"));
+        Assert.That(fake.Requests, Has.None.StartsWith("/repos/acme/orders/actions"));
+    }
+
+    [Test]
+    public async Task With_a_token_the_services_page_shows_each_scorecard()
+    {
+        using FakeGitHub github = Acme();
+        using WebApplicationFactory<Program> portal = Portal(github, ("Portal:GitHub:Token", "test-token"));
+        using HttpClient client = portal.CreateClient();
+
+        string page = await client.GetStringAsync(new Uri("/", UriKind.Relative));
+
+        // Orders: catalog and AGENTS.md pass; an old template, no CI run and no pipeline warn; an expired exception fails.
+        Assert.That(page, Does.Contain("text-bg-danger").And.Contain(">2/6</span>"));
+        Assert.That(page, Does.Not.Contain("Scorecards are left out"));
+        Assert.That(github.Calls, Has.All.Matches<(HttpMethod, string, string?, string? Authorization)>(call => call.Authorization == "Bearer test-token"));
+        Assert.That(github.Requests, Does.Contain("/user/repos?affiliation=owner,organization_member&per_page=100"), "A token lists private repositories too.");
+    }
+
+    [Test]
+    public async Task Without_sign_in_a_banner_says_so_and_repositories_cannot_be_created()
+    {
+        using HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        string page = await client.GetStringAsync(new Uri("/create/vsca", UriKind.Relative));
+        string token = System.Text.RegularExpressions.Regex.Match(page, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        using FormUrlEncodedContent form = new(
+        [
+            KeyValuePair.Create("__RequestVerificationToken", token),
+            KeyValuePair.Create("style", "vsca"),
+            KeyValuePair.Create("name", "Acme.Orders"),
+        ]);
+
+        using HttpResponseMessage response = await client.PostAsync(new Uri("/create/repository", UriKind.Relative), form);
+
+        Assert.That(page, Does.Contain("GitHub sign-in is not set up"));
+        Assert.That(page, Does.Contain("Creating a GitHub repository for the service needs GitHub sign-in"));
+        Assert.That(page, Does.Not.Contain("Create repository</button>"));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(Uri.UnescapeDataString(response.Headers.Location!.OriginalString), Does.Contain("needs GitHub sign-in"));
+        Assert.That(fake.Calls.Where(call => call.Method != HttpMethod.Get), Is.Empty);
     }
 
     [Test]

@@ -1,5 +1,6 @@
 using System.Net;
 using Factory.Portal.GitHub;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
 namespace Factory.Portal.Tests;
@@ -7,9 +8,9 @@ namespace Factory.Portal.Tests;
 [TestFixture]
 internal sealed class GitHubClientTests
 {
-    private static GitHubClient Client(FakeGitHub fake, string? token = null)
+    private static GitHubClient Client(FakeGitHub fake)
     {
-        PortalOptions options = new() { GitHub = new GitHubOptions { Owner = "acme", Token = token } };
+        PortalOptions options = new() { GitHub = new GitHubOptions { Owner = "acme" } };
         HttpClient http = new(fake);
         GitHubClient.Configure(http, options.GitHub);
         return new GitHubClient(http, Options.Create(options));
@@ -22,7 +23,7 @@ internal sealed class GitHubClientTests
             .Json("/users/acme/repos?type=owner&per_page=100", $"[{FakeGitHub.Repository("zeta")}]", "<https://api.github.com/users/acme/repos?type=owner&per_page=100&page=2>; rel=\"next\"")
             .Json("/users/acme/repos?type=owner&per_page=100&page=2", $"[{FakeGitHub.Repository("alpha")}]");
 
-        IReadOnlyList<GitHubRepository> repositories = await Client(fake).ListRepositoriesAsync(CancellationToken.None);
+        IReadOnlyList<GitHubRepository> repositories = await Client(fake).ListRepositoriesAsync(authenticated: false, CancellationToken.None);
 
         Assert.That(repositories.Select(repository => repository.Name), Is.EqualTo(new[] { "alpha", "zeta" }));
         Assert.That(repositories[0].HtmlUrl, Is.EqualTo(new Uri("https://github.com/acme/alpha")));
@@ -35,7 +36,7 @@ internal sealed class GitHubClientTests
         using FakeGitHub fake = new FakeGitHub()
             .Json("/user/repos?affiliation=owner,organization_member&per_page=100", $"[{FakeGitHub.Repository("mine")},{FakeGitHub.Repository("theirs", owner: "other")}]");
 
-        IReadOnlyList<GitHubRepository> repositories = await Client(fake, token: "test-token").ListRepositoriesAsync(CancellationToken.None);
+        IReadOnlyList<GitHubRepository> repositories = await Client(fake).ListRepositoriesAsync(authenticated: true, CancellationToken.None);
 
         Assert.That(repositories.Select(repository => repository.Name), Is.EqualTo(new[] { "mine" }));
     }
@@ -81,21 +82,60 @@ internal sealed class GitHubClientTests
     }
 
     [Test]
-    public async Task Requests_carry_the_api_version_and_the_token()
+    public async Task Requests_carry_the_api_version_and_the_configured_token()
     {
-        HttpRequestMessage? seen = null;
-        using FakeGitHub fake = new FakeGitHub().Route("/repos/acme/orders", () =>
-        {
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-        using HttpClient http = new(fake);
-        GitHubClient.Configure(http, new GitHubOptions { Owner = "acme", Token = "test-token" });
-        using HttpRequestMessage request = new(HttpMethod.Get, "repos/acme/orders");
-        using HttpResponseMessage response = await http.SendAsync(request);
-        seen = response.RequestMessage;
+        using FakeGitHub fake = new();
+        PortalOptions options = new() { GitHub = new GitHubOptions { Owner = "acme", Token = "test-token" } };
+        GitHubAccess access = new(new HttpContextAccessor(), Options.Create(options));
+        using GitHubTokenHandler handler = new(access) { InnerHandler = fake };
+        using HttpClient http = new(handler);
+        GitHubClient.Configure(http, options.GitHub);
 
-        Assert.That(seen!.Headers.Authorization?.ToString(), Is.EqualTo("Bearer test-token"));
-        Assert.That(seen.Headers.GetValues("X-GitHub-Api-Version"), Is.EqualTo(new[] { "2022-11-28" }));
-        Assert.That(seen.Headers.UserAgent.ToString(), Does.StartWith("Factory.Portal"));
+        await new GitHubClient(http, Options.Create(options)).GetRepositoryAsync("orders", CancellationToken.None);
+
+        Assert.That(access.HasToken, Is.True);
+        Assert.That(access.Login, Is.Null, "Without sign-in set up there is no user.");
+        Assert.That(fake.Calls.Single().Authorization, Is.EqualTo("Bearer test-token"));
+        Assert.That(http.DefaultRequestHeaders.GetValues("X-GitHub-Api-Version"), Is.EqualTo(new[] { "2022-11-28" }));
+        Assert.That(http.DefaultRequestHeaders.UserAgent.ToString(), Does.StartWith("Factory.Portal"));
+    }
+
+    [Test]
+    public async Task Without_a_token_requests_are_anonymous()
+    {
+        using FakeGitHub fake = new();
+        PortalOptions options = new() { GitHub = new GitHubOptions { Owner = "acme" } };
+        GitHubAccess access = new(new HttpContextAccessor(), Options.Create(options));
+        using GitHubTokenHandler handler = new(access) { InnerHandler = fake };
+        using HttpClient http = new(handler) { BaseAddress = options.GitHub.ApiUrl };
+
+        await new GitHubClient(http, Options.Create(options)).GetRepositoryAsync("orders", CancellationToken.None);
+
+        Assert.That(access.HasToken, Is.False);
+        Assert.That(fake.Calls.Single().Authorization, Is.Null);
+    }
+
+    [TestCase(true, "/user/repos")]
+    [TestCase(false, "/orgs/acme/repos")]
+    public async Task A_repository_is_created_under_the_user_or_the_organization(bool ownerIsUser, string path)
+    {
+        using FakeGitHub fake = new FakeGitHub().Answer(HttpMethod.Post, path, FakeGitHub.Repository("orders"));
+
+        GitHubRepository created = await Client(fake).CreateRepositoryAsync("acme", ownerIsUser, "orders", "Takes orders.", isPrivate: true, CancellationToken.None);
+
+        Assert.That(created.FullName, Is.EqualTo("acme/orders"));
+        string body = fake.Calls.Single().Body!;
+        Assert.That(body, Does.Contain("\"name\":\"orders\"").And.Contain("\"private\":true").And.Contain("\"auto_init\":false"));
+    }
+
+    [Test]
+    public async Task A_repository_that_exists_already_is_reported()
+    {
+        using FakeGitHub fake = new FakeGitHub().Answer(HttpMethod.Post, "/user/repos", """{"message":"Repository creation failed."}""", HttpStatusCode.UnprocessableEntity);
+
+        GitHubApiException exception = (await Assert.ThrowsAsync<GitHubApiException>(
+            () => Client(fake).CreateRepositoryAsync("acme", true, "orders", null, true, CancellationToken.None)))!;
+
+        Assert.That(exception.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
     }
 }

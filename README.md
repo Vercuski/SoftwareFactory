@@ -52,7 +52,8 @@ container image, and a Docker Compose deployment with rollback; see [Delivery pi
 
 Each new service gets a `catalog-info.yaml` (Backstage's format) naming its style and template version
 (`--no-catalog` leaves it out). The [developer portal](docs/portal.md) lists the repositories that have one, scores
-each against the factory's current pins and workflows, and creates new services from a form.
+each against the factory's current pins and workflows, and creates new services from a form, as a zip or, with
+GitHub sign-in, as a new repository.
 
 ## What is in here
 

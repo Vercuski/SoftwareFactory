@@ -48,6 +48,19 @@ public sealed record GitHubWorkflowRun(
     string? HeadBranch,
     DateTimeOffset CreatedAt);
 
+/// <summary>A file in a tree to create: its text inline, or the SHA of a blob.</summary>
+/// <param name="Path">The path in the repository.</param>
+/// <param name="Mode">The file mode: <c>100644</c>, or <c>100755</c> for an executable.</param>
+/// <param name="Type">Always <c>blob</c>.</param>
+/// <param name="Sha">The blob's SHA, or null when <paramref name="Content"/> is given.</param>
+/// <param name="Content">The file's UTF-8 text, or null when <paramref name="Sha"/> is given.</param>
+public sealed record GitTreeEntry(
+    string Path,
+    string Mode,
+    string Type,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Content);
+
 /// <summary>A git tag.</summary>
 /// <param name="Name">The tag name.</param>
 public sealed record GitHubTag(string Name);
@@ -97,7 +110,10 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
-    /// <summary>Sets the address and headers that every request needs.</summary>
+    /// <summary>
+    /// Sets the address and headers that every request needs. The token is added per request by
+    /// <see cref="GitHubTokenHandler"/>, because it depends on who is signed in.
+    /// </summary>
     /// <param name="http">The client.</param>
     /// <param name="github">The GitHub settings.</param>
     public static void Configure(HttpClient http, GitHubOptions github)
@@ -106,21 +122,17 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Factory.Portal", "1.0"));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
-        if (!string.IsNullOrWhiteSpace(github.Token))
-        {
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", github.Token);
-        }
     }
 
     /// <summary>
     /// Lists the owner's repositories. With a token, private repositories that the token can read are included.
     /// </summary>
+    /// <param name="authenticated">Whether requests carry a token (see <see cref="GitHubAccess.HasToken"/>).</param>
     /// <param name="cancellationToken">A token that stops the requests.</param>
     /// <returns>The repositories, by name.</returns>
-    public async Task<IReadOnlyList<GitHubRepository>> ListRepositoriesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<GitHubRepository>> ListRepositoriesAsync(bool authenticated, CancellationToken cancellationToken)
     {
         GitHubOptions github = options.Value.GitHub;
-        bool authenticated = !string.IsNullOrWhiteSpace(github.Token);
 
         // /users/{owner}/repos lists only public repositories, even with a token. /user/repos lists every
         // repository the token can read, from which the owner's are kept.
@@ -218,6 +230,103 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         return await response.Content.ReadFromJsonAsync<List<GitHubTag>>(SerializerOptions, cancellationToken).ConfigureAwait(false) ?? [];
     }
 
+    /// <summary>
+    /// Creates an empty repository: under the signed-in user when <paramref name="owner"/> is that user, otherwise in
+    /// the organization <paramref name="owner"/>.
+    /// </summary>
+    /// <param name="owner">The user or organization.</param>
+    /// <param name="ownerIsUser">Whether <paramref name="owner"/> is the signed-in user.</param>
+    /// <param name="name">The repository name.</param>
+    /// <param name="description">The description, or null.</param>
+    /// <param name="isPrivate">Whether the repository is private.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The repository.</returns>
+    public async Task<GitHubRepository> CreateRepositoryAsync(
+        string owner, bool ownerIsUser, string name, string? description, bool isPrivate, CancellationToken cancellationToken)
+    {
+        Uri path = ownerIsUser ? new Uri("user/repos", UriKind.Relative) : new Uri($"orgs/{Uri.EscapeDataString(owner)}/repos", UriKind.Relative);
+        using HttpResponseMessage response = await http.PostAsJsonAsync(
+            path,
+            new { name, description, @private = isPrivate, auto_init = false, has_wiki = false },
+            SerializerOptions,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<GitHubRepository>(SerializerOptions, cancellationToken).ConfigureAwait(false))!;
+    }
+
+    /// <summary>
+    /// Writes one file with the contents API, which, unlike the Git Data API, also works on an empty repository:
+    /// it makes the repository's first commit on its default branch.
+    /// </summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="path">The file's path.</param>
+    /// <param name="content">The file's bytes.</param>
+    /// <param name="message">The commit message.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The commit's SHA.</returns>
+    public async Task<string> PutFileAsync(string repository, string path, byte[] content, string message, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.PutAsJsonAsync(
+            new Uri($"repos/{repository}/contents/{string.Join('/', path.Split('/').Select(Uri.EscapeDataString))}", UriKind.Relative),
+            new { message, content = Convert.ToBase64String(content) },
+            SerializerOptions,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        PutFileResult? result = await response.Content.ReadFromJsonAsync<PutFileResult>(SerializerOptions, cancellationToken).ConfigureAwait(false);
+        return result!.Commit.Sha;
+    }
+
+    /// <summary>Stores a file's bytes as a blob.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="content">The bytes.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The blob's SHA.</returns>
+    public Task<string> CreateBlobAsync(string repository, byte[] content, CancellationToken cancellationToken) =>
+        PostForShaAsync($"repos/{repository}/git/blobs", new { content = Convert.ToBase64String(content), encoding = "base64" }, cancellationToken);
+
+    /// <summary>Creates a tree from scratch, with no base tree.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="entries">The files.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The tree's SHA.</returns>
+    public Task<string> CreateTreeAsync(string repository, IReadOnlyList<GitTreeEntry> entries, CancellationToken cancellationToken) =>
+        PostForShaAsync($"repos/{repository}/git/trees", new { tree = entries }, cancellationToken);
+
+    /// <summary>Creates a commit.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="tree">The tree's SHA.</param>
+    /// <param name="parents">The parent commits' SHAs; none for a first commit.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The commit's SHA.</returns>
+    public Task<string> CreateCommitAsync(string repository, string message, string tree, IReadOnlyList<string> parents, CancellationToken cancellationToken) =>
+        PostForShaAsync($"repos/{repository}/git/commits", new { message, tree, parents }, cancellationToken);
+
+    /// <summary>Points a branch at a commit.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="sha">The commit's SHA.</param>
+    /// <param name="force">Whether the branch may move to a commit that does not descend from its current one.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>A task that completes when the branch has moved.</returns>
+    public async Task UpdateBranchAsync(string repository, string branch, string sha, bool force, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.PatchAsJsonAsync(
+            new Uri($"repos/{repository}/git/refs/heads/{Uri.EscapeDataString(branch)}", UriKind.Relative),
+            new { sha, force },
+            SerializerOptions,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string> PostForShaAsync(string path, object body, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.PostAsJsonAsync(new Uri(path, UriKind.Relative), body, SerializerOptions, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        GitObject? created = await response.Content.ReadFromJsonAsync<GitObject>(SerializerOptions, cancellationToken).ConfigureAwait(false);
+        return created!.Sha;
+    }
+
     private static Uri RepositoryPath(string owner, string name) =>
         new($"repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(name)}", UriKind.Relative);
 
@@ -272,6 +381,10 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
 
     private static string? Header(HttpResponseMessage response, string name) =>
         response.Headers.TryGetValues(name, out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
+
+    private sealed record GitObject(string Sha);
+
+    private sealed record PutFileResult(GitObject Commit);
 
     private sealed record WorkflowRunsPage([property: JsonPropertyName("workflow_runs")] IReadOnlyList<GitHubWorkflowRun> WorkflowRuns);
 }

@@ -1,0 +1,24 @@
+@if (Checks is { Count: > 0 } checks)
+{
+    int passed = checks.Count(check => check.Status == CheckStatus.Pass);
+    CheckStatus worst = checks.Max(check => check.Status);
+    string title = string.Join("\n", checks.Where(check => check.Status != CheckStatus.Pass).Select(check => $"{check.Status}: {check.Name}"));
+    <span class="badge @BadgeClass(worst)" title="@title">@passed/@checks.Count</span>
+}
+else
+{
+    <span class="text-muted">–</span>
+}
+
+@code {
+    /// <summary>Gets or sets the checks, or null when they were not read.</summary>
+    [Parameter]
+    public IReadOnlyList<CheckResult>? Checks { get; set; }
+
+    private static string BadgeClass(CheckStatus status) => status switch
+    {
+        CheckStatus.Pass => "text-bg-success",
+        CheckStatus.Warn => "text-bg-warning",
+        _ => "text-bg-danger",
+    };
+}

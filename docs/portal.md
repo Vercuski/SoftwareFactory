@@ -8,9 +8,9 @@ It has three pages:
 
 | Page | What it shows |
 | --- | --- |
-| **Services** (`/`) | The repositories in one GitHub account that have a `catalog-info.yaml` at their root, with the style, template version (flagged when it is older than the factory's pin), lifecycle and owner of each. The other repositories are listed underneath. |
+| **Services** (`/`) | The repositories in one GitHub account that have a `catalog-info.yaml` at their root, with the style, template version (flagged when it is older than the factory's pin), lifecycle, owner and scorecard summary (such as 5/6, coloured by the worst check) of each. The other repositories are listed underneath. |
 | **Service** (`/services/{repository}`) | The service's catalog entry and its scorecard (below). It works for any repository in the account, so it also says what a repository is missing to be a service. |
-| **Create a service** (`/create`) | A form per style, built from `templates.json`: a name and every template option with its allowed values. It creates the service with the same code as `factory new`, including its `catalog-info.yaml`, and downloads it as a zip. |
+| **Create a service** (`/create`) | A form per style, built from `templates.json`: a name and every template option with its allowed values. It creates the service with the same code as `factory new`, including its `catalog-info.yaml`, and either downloads it as a zip or, for a signed-in user, creates a GitHub repository with the service as its first commit. |
 
 ## The catalog entry
 
@@ -60,12 +60,79 @@ Each check passes, warns or fails, with a one-line reason.
 The newest factory release is the highest `vX.Y.Z` tag of the factory repository, because that is what a pipeline
 pins. The checks are in `Scorecards/Scorecard.cs`, apart from the pages, and are tested on their own.
 
+The services page shows each service's scorecard as a summary, read four services at a time. Each one takes about six
+GitHub requests, so the page shows them only when the portal calls GitHub with a token (a signed-in user's, or
+`Portal:GitHub:Token`); without one it says so, and each service's own page still has its scorecard.
+
+## Sign in with GitHub
+
+Without sign-in, anyone who can reach the portal can use it, it calls GitHub anonymously or with
+`Portal:GitHub:Token`, and it cannot create repositories; every page says so in a banner. With sign-in set up:
+
+- Every page needs a signed-in user whose GitHub login is in `Portal:AllowedLogins`. Anyone else sees "Not allowed".
+  An empty list lets nobody in, so a missing setting does not open the portal to every GitHub user. Only `/health`
+  stays open.
+- The portal calls GitHub as the signed-in user. That raises the rate limit to 5,000 requests an hour, lists the
+  private repositories the user can read, and creates repositories as the user. `Portal:GitHub:Token` is no longer
+  used for pages. What is read from GitHub is cached per user.
+- The user's GitHub token is kept in the sign-in cookie, encrypted with ASP.NET Core Data Protection. In the container
+  its keys are in the `/home/app` volume, so a redeploy does not sign everyone out. Sign-in lasts 8 hours, renewed
+  while you use the portal.
+
+To set it up, register a GitHub OAuth app once:
+
+1. On GitHub, open **Settings → Developer settings → OAuth Apps → New OAuth App** (for an organization: the
+   organization's settings, same place).
+2. **Application name**: for example `Software Factory portal`. **Homepage URL**: the portal's address, for example
+   `http://localhost:5000` or `https://portal.example.com`.
+3. **Authorization callback URL**: the same address followed by `/signin-github`, for example
+   `http://localhost:5000/signin-github`. GitHub redirects only to this URL, so register one app per address (one for
+   local use, one for the deployed portal).
+4. Leave **Enable Device Flow** off, and select **Register application**.
+5. Copy the **Client ID**, then select **Generate a new client secret** and copy the secret (GitHub shows it once).
+6. Give them to the portal, with the logins allowed in. Locally, with user secrets:
+
+   ```powershell
+   dotnet user-secrets set Portal:GitHub:ClientId <client id> --project src/Factory.Portal
+   dotnet user-secrets set Portal:GitHub:ClientSecret <client secret> --project src/Factory.Portal
+   ```
+
+   `appsettings.json` already allows `Vercuski`; to allow others, set `Portal:AllowedLogins` (as environment
+   variables `Portal__AllowedLogins__0`, `Portal__AllowedLogins__1`, ...). In a deployment, put
+   `Portal__GitHub__ClientId` and `Portal__GitHub__ClientSecret` in the environment's `DEPLOY_ENV_FILE` secret.
+
+At sign-in the portal asks GitHub for the `repo` scope, which GitHub shows as access to public and private
+repositories. It is the narrowest OAuth scope that lets the portal list private repositories and create a private
+repository; the portal only reads repositories and creates new ones.
+
+## Create a repository
+
+When you are signed in, the create form has a second part: a repository name (the service name when left empty), a
+description, and **Private** (on by default). **Create repository**:
+
+1. Creates the service, as for the zip, with `spec.owner: user:<your login>` and the
+   `github.com/project-slug` annotation in its `catalog-info.yaml`.
+2. Creates the repository under `Portal:GitHub:Owner`: under your own account when that is your login, otherwise in
+   that organization, which you must be allowed to create repositories in.
+3. Pushes the service as the repository's first and only commit, on its default branch, through the GitHub API. No
+   git command runs and no token is written anywhere. GitHub's Git Data API refuses an empty repository, so the portal
+   first writes `catalog-info.yaml` with the contents API, which creates the branch, then moves the branch to one
+   commit with no parent that holds every file. Text files are sent as they are, including line endings and byte
+   order marks; other files are sent as blobs. `*.sh` files are marked executable.
+4. Opens the new service's page, and the services page lists it at once.
+
+The service is created before the repository, so a failing `dotnet new` leaves nothing behind. If GitHub refuses the
+push after the repository was created, the form says so: delete the empty repository and try again.
+
 ## Settings
 
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
 | `Portal:GitHub:Owner` | `Portal__GitHub__Owner` | `Vercuski` | The user or organization whose repositories are listed |
-| `Portal:GitHub:Token` | `Portal__GitHub__Token` | none | A GitHub token (see below) |
+| `Portal:GitHub:Token` | `Portal__GitHub__Token` | none | A GitHub token for when nobody is signed in (see below) |
+| `Portal:GitHub:ClientId` | `Portal__GitHub__ClientId` | none | The GitHub OAuth app's client ID; sign-in is on when this and the secret are set |
+| `Portal:GitHub:ClientSecret` | `Portal__GitHub__ClientSecret` | none | The OAuth app's client secret |
+| `Portal:AllowedLogins` | `Portal__AllowedLogins__0`, `__1`, ... | `Vercuski` (in `appsettings.json`) | The GitHub logins allowed in when sign-in is on |
 | `Portal:FactoryRepository` | `Portal__FactoryRepository` | `Vercuski/SoftwareFactory` | The repository whose workflows and tags the scorecard compares with |
 | `Portal:CacheMinutes` | `Portal__CacheMinutes` | `10` | How long GitHub's answers are kept; each page has a **Read again** link |
 
@@ -110,12 +177,10 @@ deployment. It takes the image from `PORTAL_IMAGE` and `IMAGE_TAG`, which is how
 [`deploy-compose.yml`](delivery-pipeline.md) workflow passes them, so the portal can be deployed with the same
 pipeline as a service.
 
-The portal has no sign-in yet. Reach it only from a network you trust, or put it behind a reverse proxy that
-authenticates and terminates TLS.
+Set up [sign-in](#sign-in-with-github) before the portal is reachable by anyone else, with a second OAuth app whose
+callback URL is the deployed address, and serve it over HTTPS behind a reverse proxy that terminates TLS.
 
 ## Not yet
 
-- Signing in (with GitHub), so the portal can run where others can reach it.
-- Creating the GitHub repository for a new service and pushing it, instead of downloading a zip.
-- Showing the scorecard on the services page for all services at once (it needs about six requests per service, so
-  it needs a token and a longer cache).
+- Pushing a new repository's pipeline secrets and environments, so its first `pipeline.yml` run can deploy.
+- Fixes from the scorecard, such as a pull request that moves a service's pipeline to the newest factory release.

@@ -3,7 +3,9 @@
 # or with the factory's container.yml workflow, then deploy this file with deploy-compose.yml (which writes IMAGE_TAG
 # and PORTAL_IMAGE to the .env next to it) or by hand: PORTAL_IMAGE=... IMAGE_TAG=... docker compose up -d
 #
-# The portal has no sign-in yet: reach it only from a network you trust, or behind a proxy that authenticates.
+# Set up GitHub sign-in (docs/portal.md#sign-in-with-github) before anyone else can reach it: put
+# Portal__GitHub__ClientId and Portal__GitHub__ClientSecret in the DEPLOY_ENV_FILE secret. Without them it runs
+# without sign-in and cannot create repositories.
 name: factory-portal
 
 services:
@@ -17,6 +19,10 @@ services:
       # hour and lists private repositories the token can read. A fine-grained token with read access to metadata,
       # contents and actions is enough.
       Portal__GitHub__Token: ${PORTAL_GITHUB_TOKEN:-}
+      # GitHub sign-in (an OAuth app whose callback URL is this portal's address + /signin-github).
+      Portal__GitHub__ClientId: ${PORTAL_GITHUB_CLIENT_ID:-}
+      Portal__GitHub__ClientSecret: ${PORTAL_GITHUB_CLIENT_SECRET:-}
+      Portal__AllowedLogins__0: ${PORTAL_ALLOWED_LOGIN:-Vercuski}
     ports:
       - "${PORTAL_PORT:-8080}:8080"
     volumes:

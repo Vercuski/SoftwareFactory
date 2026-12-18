@@ -21,9 +21,10 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
   pipeline calls, `AGENTS.md`, and expired `.trivyignore` exceptions.
 - [x] A create form per style, built from `templates.json`, that downloads the new service as a zip.
 - [x] Container image (`PublishContainer`) and `deploy/portal/docker-compose.yml`.
-- [ ] Sign-in with GitHub.
-- [ ] Create the GitHub repository for a new service and push it.
-- [ ] Scorecards for every service on the services page.
+- [x] Sign-in with GitHub (OAuth app, allowed logins); GitHub is called as the signed-in user.
+- [x] Create the GitHub repository for a new service and push it as one commit, through the GitHub API.
+- [x] Scorecards for every service on the services page, when GitHub is called with a token.
+- [ ] Set up a new repository's environments and secrets, so its pipeline can deploy.
 
 ## Phase 4: agent layer
 
