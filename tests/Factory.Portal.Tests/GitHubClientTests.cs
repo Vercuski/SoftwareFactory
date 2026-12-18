@@ -138,4 +138,22 @@ internal sealed class GitHubClientTests
 
         Assert.That(exception.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
     }
+
+    [Test]
+    public async Task A_missing_repository_is_still_null_and_not_retried()
+    {
+        using FakeGitHub fake = new();
+
+        Assert.That(await Client(fake).GetRepositoryAsync("missing", CancellationToken.None), Is.Null);
+        Assert.That(fake.Calls, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task An_empty_repository_has_nothing_at_its_root()
+    {
+        using FakeGitHub fake = new FakeGitHub().Json("/repos/acme/full/contents/", """[{"name":"README.md","type":"file"},{"name":"src","type":"dir"}]""");
+
+        Assert.That(await Client(fake).ListRootAsync("acme/empty", CancellationToken.None), Is.Empty);
+        Assert.That(await Client(fake).ListRootAsync("acme/full", CancellationToken.None), Is.EqualTo(new[] { "README.md", "src" }));
+    }
 }

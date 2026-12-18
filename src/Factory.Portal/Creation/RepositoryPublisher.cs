@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Factory.Core;
@@ -30,13 +31,25 @@ public sealed record PublishedRepository(GitHubRepository Repository, int Files,
 /// <param name="github">The GitHub API, called as the signed-in user.</param>
 /// <param name="styles">The factory's style catalog.</param>
 /// <param name="options">The portal settings.</param>
+/// <param name="time">The clock that waits between retries.</param>
+/// <param name="logger">The log.</param>
 public sealed partial class RepositoryPublisher(
     ServiceGenerator generator,
     GitHubClient github,
     StyleCatalog styles,
-    IOptions<PortalOptions> options)
+    IOptions<PortalOptions> options,
+    TimeProvider time,
+    ILogger<RepositoryPublisher> logger)
 {
     private const int ParallelBlobs = 8;
+
+    /// <summary>
+    /// How long to wait before each retry of a push step. Right after a repository is created and gets its first
+    /// commit, GitHub's Git Data API can answer 404 (or 409) for a few seconds, until every copy of the repository has
+    /// caught up. About 30 seconds in all, then the push fails.
+    /// </summary>
+    internal static readonly TimeSpan[] RetryDelays =
+        [TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15)];
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -66,6 +79,7 @@ public sealed partial class RepositoryPublisher(
             async (folder, token) =>
             {
                 GitHubRepository repository;
+                bool started = false;
                 try
                 {
                     repository = await github.CreateRepositoryAsync(owner, ownerIsUser, request.RepositoryName, request.Description, request.Private, token)
@@ -73,19 +87,28 @@ public sealed partial class RepositoryPublisher(
                 }
                 catch (GitHubApiException exception)
                 {
-                    throw new ServiceRequestException(CreateFailed(exception, owner, ownerIsUser, request.RepositoryName));
+                    // A repository by that name that a failed push left behind is finished, rather than deleted by hand.
+                    if (exception.StatusCode != HttpStatusCode.UnprocessableEntity
+                        || await UnfinishedAsync(request.RepositoryName, token).ConfigureAwait(false) is not { } unfinished)
+                    {
+                        throw new ServiceRequestException(CreateFailed(exception, owner, ownerIsUser, request.RepositoryName));
+                    }
+
+                    (repository, started) = unfinished;
+                    LogFinishing(logger, repository.FullName);
                 }
 
                 try
                 {
                     string message = style is null ? $"Create {service.Name}" : $"Create {service.Name} from {style.PackageId} {style.Version}";
-                    (int files, string commit) = await PushAsync(repository, folder, message, token).ConfigureAwait(false);
+                    (int files, string commit) = await PushAsync(repository, folder, message, token, started).ConfigureAwait(false);
                     return new PublishedRepository(repository, files, commit);
                 }
                 catch (GitHubApiException exception)
                 {
                     throw new ServiceRequestException(
-                        $"{repository.FullName} was created, but pushing the service to it failed: {exception.Message} Delete the repository and try again.");
+                        $"{repository.FullName} was created, but pushing the service to it failed: {exception.Message} "
+                        + "Select Create repository again with the same name: the portal finishes a repository that holds nothing but its catalog-info.yaml.");
                 }
             },
             cancellationToken).ConfigureAwait(false);
@@ -101,7 +124,13 @@ public sealed partial class RepositoryPublisher(
     /// empty repository, so one file is first written with the contents API, which creates the default branch; the
     /// branch is then moved to a commit with no parent that holds every file, which replaces that first commit.
     /// </summary>
-    internal async Task<(int Files, string Commit)> PushAsync(GitHubRepository repository, string folder, string message, CancellationToken cancellationToken)
+    /// <param name="repository">The repository.</param>
+    /// <param name="folder">The service's files.</param>
+    /// <param name="message">The commit message.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <param name="started">Whether the repository already has its first file, from a push that failed after it.</param>
+    internal async Task<(int Files, string Commit)> PushAsync(
+        GitHubRepository repository, string folder, string message, CancellationToken cancellationToken, bool started = false)
     {
         string full = repository.FullName;
         List<(string Path, byte[] Bytes)> files = [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
@@ -113,7 +142,10 @@ public sealed partial class RepositoryPublisher(
         }
 
         (string firstPath, byte[] firstBytes) = files.FirstOrDefault(file => file.Path == CatalogInfo.FileName) is { Path: not null } catalog ? catalog : files[0];
-        await github.PutFileAsync(full, firstPath, firstBytes, message, cancellationToken).ConfigureAwait(false);
+        if (!started)
+        {
+            await RetryAsync("write " + firstPath, token => github.PutFileAsync(full, firstPath, firstBytes, message, token), cancellationToken).ConfigureAwait(false);
+        }
 
         GitTreeEntry[] entries = new GitTreeEntry[files.Count];
         await Parallel.ForEachAsync(
@@ -127,14 +159,78 @@ public sealed partial class RepositoryPublisher(
                 // Text goes inline in the tree; anything else (images, fonts) becomes a blob first.
                 entries[index] = AsText(bytes) is { } text
                     ? new GitTreeEntry(path, mode, "blob", null, text)
-                    : new GitTreeEntry(path, mode, "blob", await github.CreateBlobAsync(full, bytes, token).ConfigureAwait(false), null);
+                    : new GitTreeEntry(path, mode, "blob", await RetryAsync("upload " + path, t => github.CreateBlobAsync(full, bytes, t), token).ConfigureAwait(false), null);
             }).ConfigureAwait(false);
 
-        string tree = await github.CreateTreeAsync(full, entries, cancellationToken).ConfigureAwait(false);
-        string commit = await github.CreateCommitAsync(full, message, tree, [], cancellationToken).ConfigureAwait(false);
-        await github.UpdateBranchAsync(full, repository.DefaultBranch, commit, force: true, cancellationToken).ConfigureAwait(false);
+        // Trees and commits are named by their content, so a retry that repeats one that GitHub did make is harmless.
+        string tree = await RetryAsync("create the tree", token => github.CreateTreeAsync(full, entries, token), cancellationToken).ConfigureAwait(false);
+        string commit = await RetryAsync("create the commit", token => github.CreateCommitAsync(full, message, tree, [], token), cancellationToken).ConfigureAwait(false);
+        await RetryAsync(
+            "move " + repository.DefaultBranch,
+            async token =>
+            {
+                await github.UpdateBranchAsync(full, repository.DefaultBranch, commit, force: true, token).ConfigureAwait(false);
+                return commit;
+            },
+            cancellationToken).ConfigureAwait(false);
         return (files.Count, commit);
     }
+
+    /// <summary>
+    /// Runs one push step, again after each of <see cref="RetryDelays"/> while GitHub answers 404 or 409, which it
+    /// does for a repository it has only just created. Only push steps are retried: elsewhere 404 means not found.
+    /// </summary>
+    private async Task<T> RetryAsync<T>(string step, Func<CancellationToken, Task<T>> run, CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await run(cancellationToken).ConfigureAwait(false);
+            }
+            catch (GitHubApiException exception) when (attempt < RetryDelays.Length
+                && exception.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+            {
+                // Up to a quarter more, so parallel uploads do not all retry at once.
+                TimeSpan delay = RetryDelays[attempt] * (1 + (Random.Shared.NextDouble() / 4));
+                LogRetry(logger, step, (int)exception.StatusCode!, delay.TotalSeconds, attempt + 1, RetryDelays.Length);
+                await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds a repository that a failed push left behind: one of the owner's, with nothing in it, or nothing but
+    /// <c>catalog-info.yaml</c>, the first file a push writes.
+    /// </summary>
+    private async Task<(GitHubRepository Repository, bool Started)?> UnfinishedAsync(string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await github.GetRepositoryAsync(name, cancellationToken).ConfigureAwait(false) is not { } repository)
+            {
+                return null;
+            }
+
+            IReadOnlyList<string> root = await github.ListRootAsync(repository.FullName, cancellationToken).ConfigureAwait(false);
+            return root switch
+            {
+                [] => (repository, false),
+                [CatalogInfo.FileName] => (repository, true),
+                _ => null,
+            };
+        }
+        catch (GitHubApiException)
+        {
+            return null;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "GitHub answered {Status} to {Step}; trying again in {Seconds:0.0} s ({Attempt} of {Attempts})")]
+    private static partial void LogRetry(ILogger logger, string step, int status, double seconds, int attempt, int attempts);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Repository} exists with no service in it yet: pushing the service into it")]
+    private static partial void LogFinishing(ILogger logger, string repository);
 
     private static string? AsText(byte[] bytes)
     {

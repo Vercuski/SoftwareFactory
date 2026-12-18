@@ -194,6 +194,24 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Lists the names of the files and folders at the root of a repository's default branch.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The names, or an empty list when the repository has no commits yet.</returns>
+    public async Task<IReadOnlyList<string>> ListRootAsync(string repository, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.GetAsync(new Uri($"repos/{repository}/contents/", UriKind.Relative), cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            // GitHub answers "This repository is empty." with a 404.
+            return [];
+        }
+
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        List<ContentItem>? items = await response.Content.ReadFromJsonAsync<List<ContentItem>>(SerializerOptions, cancellationToken).ConfigureAwait(false);
+        return [.. (items ?? []).Select(item => item.Name)];
+    }
+
     /// <summary>Reads the latest completed workflow run on a branch.</summary>
     /// <param name="repository">The repository, as <c>owner/name</c>.</param>
     /// <param name="branch">The branch.</param>
@@ -383,6 +401,8 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         response.Headers.TryGetValues(name, out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
 
     private sealed record GitObject(string Sha);
+
+    private sealed record ContentItem(string Name);
 
     private sealed record PutFileResult(GitObject Commit);
 
