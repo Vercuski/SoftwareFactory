@@ -9,6 +9,16 @@ using Microsoft.Extensions.Options;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
+// User secrets hold the OAuth app's client secret on a developer's machine. The host reads them only in Development,
+// and `dotnet run` runs this portal in Production, so read them in every environment; a container has none. Environment
+// variables and the command line are added again after them, so they still win, as in Development.
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true, reloadOnChange: false);
+    builder.Configuration.AddEnvironmentVariables();
+    builder.Configuration.AddCommandLine(args);
+}
+
 // `dotnet run` serves wwwroot from the project folders in every environment, not only Development; a published app
 // (and its container image) has no such manifest and serves its own wwwroot.
 builder.WebHost.UseStaticWebAssets();
