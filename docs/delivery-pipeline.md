@@ -48,7 +48,7 @@ reproducible. This repository tags releases `vX.Y.Z` (MinVer), and the workflows
 | `configuration` | `Release` | |
 | `architecture-tests` | `FullyQualifiedName~ArchitectureTests` | The filter for the architecture tests, run first as their own step so a broken layer rule is the first thing a reviewer sees. Empty skips the step. Both templates put their architecture tests in a `*.Tests.ArchitectureTests` namespace. |
 | `test-filter` | (none) | A filter for the full test run |
-| `codeql` | `true` | Run CodeQL for C# (`security-and-quality` queries, `build-mode: none`). On a private repository it needs GitHub Advanced Security. A service created with the templates' `--codeql false` option (with `--ci github`) passes `false`. Keep `security-events: write` on the calling job either way: GitHub checks the permissions of every job in a called workflow, even one that is skipped. |
+| `codeql` | `true` | Run CodeQL for C# (`security-and-quality` queries, `build-mode: none`). On a private repository it needs GitHub Advanced Security. A service created with the templates' `--codeql false` option (with `--ci github`; vsca 3.6.0.1 and Onion 4.2.1 and later, offered by `factory new`, the MCP server and the portal's create form) passes `false`. Keep `security-events: write` on the calling job either way: GitHub checks the permissions of every job in a called workflow, even one that is skipped. |
 | `runs-on` | `ubuntu-latest` | The runner. The templates' database tests use Testcontainers, so it needs Docker. |
 
 Coverage comes from Microsoft's code coverage collector, which ships with `Microsoft.NET.Test.Sdk`, so the

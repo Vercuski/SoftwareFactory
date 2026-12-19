@@ -29,7 +29,7 @@ metadata:
   annotations:
     vercuski.dev/factory-style: vsca
     vercuski.dev/template: Vercuski.Vertical_Slice-Clean_Architecture.Templates
-    vercuski.dev/template-version: "3.5.3.1"
+    vercuski.dev/template-version: "3.6.0.1"
     vercuski.dev/template-options: "--ci github --agents claude"
   tags:
     - dotnet
