@@ -6,7 +6,7 @@
 #   jobs:
 #     deploy-staging:
 #       needs: container
-#       uses: Vercuski/SoftwareFactory/.github/workflows/deploy-compose.yml@v1.0.0
+#       uses: Vercuski/SoftwareFactory/.github/workflows/deploy-compose.yml@v1.2.5
 #       with:
 #         environment: staging
 #         image-tag: ${{ needs.container.outputs.tag }}

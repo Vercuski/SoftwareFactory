@@ -3,7 +3,7 @@
 #
 #   jobs:
 #     ci:
-#       uses: Vercuski/SoftwareFactory/.github/workflows/dotnet-ci.yml@v1.0.0
+#       uses: Vercuski/SoftwareFactory/.github/workflows/dotnet-ci.yml@v1.2.5
 #       permissions:
 #         contents: read
 #         actions: read
