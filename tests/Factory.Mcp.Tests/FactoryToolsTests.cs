@@ -40,6 +40,7 @@ internal sealed class FactoryToolsTests
             Assert.That(details.Options.Select(option => option.Name), Is.EqualTo(style.Options.Select(option => option.Name)));
             Assert.That(details.Options.Single(option => option.Name == "--ci").Values, Is.EqualTo(new[] { "none", "github" }));
             Assert.That(details.Options.Single(option => option.Name == "--agents").Values, Is.EqualTo(new[] { "none", "generic", "claude" }));
+            Assert.That(details.Options.Single(option => option.Name == "--codeql"), Has.Property("Values").EqualTo(new[] { "true", "false" }).And.Property("Default").EqualTo("true"));
         }
     }
 

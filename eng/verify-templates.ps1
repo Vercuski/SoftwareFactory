@@ -4,7 +4,8 @@
 .SYNOPSIS
     Generates services from each pinned template, with default options, with Aspire, with the shared packages,
     with both, with the source generators and analyzers, with all three, with the GitHub pipeline (--ci github),
-    alone and with all three, and with the coding agent files (--agents), then builds and tests them.
+    alone, without CodeQL (--codeql false) and with all three, and with the coding agent files (--agents), then
+    builds and tests them.
 .DESCRIPTION
     Versions come from src/Factory.Core/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
@@ -78,7 +79,7 @@ foreach ($entry in $TemplateSource) {
 }
 
 # Checks the GitHub pipeline and compose file that --ci github generates. Returns an error, or nothing.
-function Test-Pipeline([string] $Output) {
+function Test-Pipeline([string] $Output, [string[]] $Options) {
     $pipeline = Join-Path $Output '.github' 'workflows' 'pipeline.yml'
     if (-not (Test-Path $pipeline)) { return 'no .github/workflows/pipeline.yml' }
     $actionlint = $env:ACTIONLINT ? $env:ACTIONLINT : 'actionlint'
@@ -91,6 +92,11 @@ function Test-Pipeline([string] $Output) {
     if ($foreign) { return "the pipeline calls $($foreign -join ', ')" }
     $refs = @($uses | ForEach-Object { ($_ -split '@')[1] } | Sort-Object -Unique)
     if ($refs.Count -ne 1) { return "the pipeline pins $($refs.Count) factory releases" }
+    # --codeql false passes codeql: false to the CI workflow; otherwise CodeQL is left on. security-events stays.
+    $codeqlOff = [bool](Select-String -Path $pipeline -Pattern '^\s+codeql:\s*false' -Quiet)
+    $codeqlWanted = ($Options -join ' ') -notmatch '--codeql false'
+    if ($codeqlOff -eq $codeqlWanted) { return "CodeQL is $($codeqlOff ? 'off' : 'on') in the pipeline, but --codeql was $($codeqlWanted ? 'not false' : 'false')" }
+    if (-not (Select-String -Path $pipeline -Pattern '^\s+security-events:\s*write' -Quiet)) { return 'the ci job lost security-events: write' }
     $compose = Join-Path $Output 'deploy' 'docker-compose.yml'
     if (-not (Test-Path $compose)) { return "pipeline pins $refs; no deploy/docker-compose.yml" }
     $envFile = Join-Path $Output 'deploy' '.env.verify'
@@ -101,7 +107,7 @@ function Test-Pipeline([string] $Output) {
         $ok = $LASTEXITCODE -eq 0
     } finally { Remove-Item $envFile -Force }
     if (-not $ok) { return "docker compose config: $($config | Select-Object -First 2)" }
-    $script:pipelineNote = "pipeline pins $refs, compose file valid"
+    $script:pipelineNote = "pipeline pins $refs, CodeQL $($codeqlOff ? 'off' : 'on'), compose file valid"
 }
 
 # The VBB rule IDs this repository's analyzers and generators define: the agent files must list exactly these.
@@ -173,6 +179,7 @@ $cases = foreach ($item in $styles) {
         Options = @('--source-generators', 'true', '--shared-packages', 'true', '--aspire', 'true')
     }
     [pscustomobject]@{ Key = "$($item.key)-ci"; Item = $item; Options = @('--ci', 'github') }
+    [pscustomobject]@{ Key = "$($item.key)-ci-no-codeql"; Item = $item; Options = @('--ci', 'github', '--codeql', 'false') }
     [pscustomobject]@{
         Key = "$($item.key)-ci-gen-shared-aspire"; Item = $item
         Options = @('--ci', 'github', '--source-generators', 'true', '--shared-packages', 'true', '--aspire', 'true')
@@ -225,7 +232,7 @@ $summary = foreach ($case in $cases) {
 
         if ($case.Options -contains '--ci') {
             $script:pipelineNote = $null
-            $pipelineError = Test-Pipeline $output
+            $pipelineError = Test-Pipeline $output $case.Options
             if ($pipelineError) { $status = 'FAIL'; $detail += "; $pipelineError" }
             else { $detail += "; $script:pipelineNote" }
         }
