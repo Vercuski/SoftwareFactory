@@ -97,6 +97,13 @@ function Test-Pipeline([string] $Output, [string[]] $Options) {
     $codeqlWanted = ($Options -join ' ') -notmatch '--codeql false'
     if ($codeqlOff -eq $codeqlWanted) { return "CodeQL is $($codeqlOff ? 'off' : 'on') in the pipeline, but --codeql was $($codeqlWanted ? 'not false' : 'false')" }
     if (-not (Select-String -Path $pipeline -Pattern '^\s+security-events:\s*write' -Quiet)) { return 'the ci job lost security-events: write' }
+    # An image is built on the chiseled base (container-family), whose scan does not trip over Ubuntu's tools.
+    if (Select-String -Path $pipeline -Pattern '^\s+project:' -Quiet) {
+        if (-not (Select-String -Path $pipeline -Pattern '^\s+container-family:\s*resolute-chiseled-extra\s*$' -Quiet)) {
+            return 'the container job does not build on the chiseled image (container-family: resolute-chiseled-extra)'
+        }
+        $chiseled = ', chiseled image'
+    }
     $compose = Join-Path $Output 'deploy' 'docker-compose.yml'
     if (-not (Test-Path $compose)) { return "pipeline pins $refs; no deploy/docker-compose.yml" }
     $envFile = Join-Path $Output 'deploy' '.env.verify'
@@ -107,7 +114,7 @@ function Test-Pipeline([string] $Output, [string[]] $Options) {
         $ok = $LASTEXITCODE -eq 0
     } finally { Remove-Item $envFile -Force }
     if (-not $ok) { return "docker compose config: $($config | Select-Object -First 2)" }
-    $script:pipelineNote = "pipeline pins $refs, CodeQL $($codeqlOff ? 'off' : 'on'), compose file valid"
+    $script:pipelineNote = "pipeline pins $refs, CodeQL $($codeqlOff ? 'off' : 'on')$chiseled, compose file valid"
 }
 
 # The VBB rule IDs this repository's analyzers and generators define: the agent files must list exactly these.
