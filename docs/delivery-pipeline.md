@@ -59,13 +59,22 @@ runs on every build, so an advisory published after a merge fails the next build
 
 ## container.yml
 
+Use `container-family: resolute-chiseled-extra`, as the templates' pipelines do. It builds the image on
+`mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra`, Microsoft's chiseled Ubuntu 26.04 image: only what
+.NET needs, with ICU and time zone data, and no shell, package manager or system tools. The full `aspnet:11.0` image
+also carries Ubuntu's `passwd`, `login.defs` and `pebble`, whose vulnerabilities fail the scan although the service
+never uses them (in December 2026, CVE-2026-150246 and eight Go CVEs in `pebble`); the chiseled image is also about
+140 MB smaller. Without a shell, `docker exec ... sh` does not work in the container: use `docker logs`, or leave
+the input empty to build on the full image. `deploy-compose.yml` checks health from the host, so it needs nothing in
+the container.
+
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `project` | (required) | The web project to build an image from |
 | `image-name` | the repository name | The image under the registry, such as `acme/orders-api` (lower-cased) |
 | `registry` | `ghcr.io` | |
 | `push` | `true` | Push and attest. Only ever happens on `main` or a `v*` tag, and never for a pull request. |
-| `container-family` | (none) | A base image family, such as `noble-chiseled` |
+| `container-family` | (none) | A base image family, passed to `ContainerFamily`. The templates' pipelines use `resolute-chiseled-extra` (see below) |
 | `severity` | `CRITICAL,HIGH` | The severities that fail the scan |
 | `ignore-unfixed` | `true` | Do not fail on vulnerabilities that have no fixed version yet |
 | `trivyignore-file` | `.trivyignore`, if the repository has one | Time-boxed exceptions to the scan (see below) |
