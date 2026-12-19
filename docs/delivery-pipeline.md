@@ -16,7 +16,7 @@ image build, `main` deploys to staging, and a `v*` tag deploys to staging and th
 ```yaml
 jobs:
   ci:
-    uses: Vercuski/SoftwareFactory/.github/workflows/dotnet-ci.yml@v1.0.0
+    uses: Vercuski/SoftwareFactory/.github/workflows/dotnet-ci.yml@v1.2.5
     permissions: { contents: read, actions: read, security-events: write }
 ```
 
@@ -74,6 +74,7 @@ the container.
 | `image-name` | the repository name | The image under the registry, such as `acme/orders-api` (lower-cased) |
 | `registry` | `ghcr.io` | |
 | `push` | `true` | Push and attest. Only ever happens on `main` or a `v*` tag, and never for a pull request. |
+| `attest` | `auto` | Build provenance and SBOM attestations: `auto`, `true` or `false`. `auto` skips them, with a notice, in a private repository owned by a user account, where GitHub cannot store them |
 | `container-family` | (none) | A base image family, passed to `ContainerFamily`. The templates' pipelines use `resolute-chiseled-extra` (see below) |
 | `severity` | `CRITICAL,HIGH` | The severities that fail the scan |
 | `ignore-unfixed` | `true` | Do not fail on vulnerabilities that have no fixed version yet |
@@ -86,12 +87,18 @@ the container.
 | `digest` | The pushed digest, when something was pushed |
 | `pushed` | `true` when the image was pushed |
 
-`main` also gets the `main` tag, and a `v1.2.3` tag also gets `1.2.3`. The image is built with
+`main` also gets the `main` tag, and a `v1.2.5` tag also gets `1.2.3`. The image is built with
 `dotnet publish -t:PublishContainer`, so the services need no Dockerfile for it (the templates' Dockerfiles still
 work for local builds). The assemblies are built deterministically (`ContinuousIntegrationBuild`, `Deterministic`),
 but the image digest is not guaranteed to be the same for two builds of one commit: deploy and attest by the pushed
 digest or the `sha-` tag, not by rebuilding. Attestations can be
 checked with `gh attestation verify oci://ghcr.io/acme/orders-api:sha-... --owner acme`.
+
+GitHub stores attestations only for public repositories and for private repositories owned by an organization on
+GitHub Enterprise Cloud. In a private repository under a personal account the attest action fails ("Feature not
+available for user-owned private repositories") after the image is pushed, so `attest: auto` leaves them out there
+and the run says so. Nothing in the factory needs them: `deploy-compose.yml` deploys the digest that was scanned and
+pushed. Set `attest: true` to fail rather than push without them.
 
 ### Exceptions to the image scan
 
@@ -269,7 +276,7 @@ It adds:
 - `.github/workflows/pipeline.yml`, a caller like [the example](examples/service-pipeline.yml): CI on every pull
   request and push, an image from the API (Onion: the Web host when there is no API; a console-only Onion solution
   gets CI only), staging on `main`, and production after approval on `v*` tags. Every `uses:` line pins the same
-  factory release (`v1.0.0` today), with a comment at the top of the file saying to change them together;
+  factory release (`v1.2.5` today), with a comment at the top of the file saying to change them together;
 - `deploy/docker-compose.yml`: the app on port 8080 with its database (SQL Server, PostgreSQL or MySQL, as
   generated; SQL Server for Onion's `--database All`) in a volume, the connection strings built from `DB_PASSWORD`
   in the environment's `DEPLOY_ENV_FILE`, and, for SQL Server, a one-shot container that creates the database;

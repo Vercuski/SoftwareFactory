@@ -1,10 +1,11 @@
 # Reusable container build for a .NET service: builds the image with the .NET SDK (no Dockerfile needed), writes an
 # SPDX SBOM, scans the image with Trivy, and on main or a version tag pushes it to GitHub Container Registry with a
-# build provenance attestation and an SBOM attestation. Call it from the service's repository:
+# build provenance attestation and an SBOM attestation (where GitHub can store them: see the attest input). Call it
+# from the service's repository:
 #
 #   jobs:
 #     container:
-#       uses: Vercuski/SoftwareFactory/.github/workflows/container.yml@v1.0.0
+#       uses: Vercuski/SoftwareFactory/.github/workflows/container.yml@v1.2.5
 #       with:
 #         project: src/Acme.Orders.Presentation.API/Acme.Orders.Presentation.API.csproj
 #       permissions:
@@ -35,6 +36,13 @@ on:
         description: Push and attest the image. Only ever happens on main or a v* tag, never for a pull request.
         type: boolean
         default: true
+      attest:
+        description: >-
+          Attach build provenance and SBOM attestations to the pushed image: auto, true or false. auto attests
+          except in a private repository owned by a user account, where GitHub cannot store attestations (they
+          need a public repository, or an organization on GitHub Enterprise Cloud).
+        type: string
+        default: auto
       dotnet-version:
         type: string
         default: '11.0.x'
@@ -250,7 +258,39 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Loaded $loaded; pushed $IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # GitHub stores attestations only for public repositories and for private ones owned by an organization on
+      # GitHub Enterprise Cloud; elsewhere the attest action fails after the image was already pushed.
+      - name: Decide on attestations
+        id: attest
+        env:
+          ATTEST: ${{ inputs.attest }}
+          PRIVATE: ${{ github.event.repository.private }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$PRIVATE" ] || [ -z "$OWNER_TYPE" ]; then
+            read -r PRIVATE OWNER_TYPE < <(gh api "repos/$GITHUB_REPOSITORY" --jq '"\(.private) \(.owner.type)"')
+          fi
+          case "$ATTEST" in
+            true) attest=true ;;
+            false) attest=false; reason='attest is false' ;;
+            auto)
+              if [ "$PRIVATE" = true ] && [ "$OWNER_TYPE" = User ]; then
+                attest=false
+                reason='GitHub does not store attestations for private repositories owned by a user account'
+              else
+                attest=true
+              fi ;;
+            *) echo "::error::attest must be auto, true or false, not '$ATTEST'."; exit 1 ;;
+          esac
+          echo "attest=$attest" >> "$GITHUB_OUTPUT"
+          if [ "$attest" = false ]; then
+            echo "::notice title=No attestations::The image was pushed without provenance and SBOM attestations: $reason. Set attest: true to require them (the job then fails where GitHub cannot store them)."
+            echo "No attestations: $reason. Set attest: true to require them (the job then fails where GitHub cannot store them)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Build provenance attestation
+        if: steps.attest.outputs.attest == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.build.outputs.image }}
@@ -258,6 +298,7 @@ jobs:
           push-to-registry: true
 
       - name: SBOM attestation
+        if: steps.attest.outputs.attest == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.build.outputs.image }}
