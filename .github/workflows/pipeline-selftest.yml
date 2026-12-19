@@ -51,6 +51,8 @@ jobs:
       project: samples/Factory.Sample/Factory.Sample.csproj
       image-name: vercuski/factory-sample
       push: false
+      # The base image the templates' pipelines use.
+      container-family: resolute-chiseled-extra
     # The publish job never runs with push: false, but a caller must still grant what it asks for.
     permissions:
       contents: read
