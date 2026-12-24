@@ -10,7 +10,7 @@
     <ToolCommandName>factory-mcp</ToolCommandName>
     <RollForward>Major</RollForward>
     <Description>A Model Context Protocol (MCP) server for the Vercuski Software Factory: lists the architecture styles, creates services from the pinned templates, builds and tests them with the architecture analyzers' findings in structured form, and explains each VBB rule. Every path is kept inside the workspace folder it is started with.</Description>
-    <PackageTags>mcp;model-context-protocol;software-factory;dotnet-new;architecture;clean-architecture;onion-architecture;vertical-slice-architecture</PackageTags>
+    <PackageTags>mcp;model-context-protocol;software-factory;dotnet-new;architecture;clean-architecture;onion-architecture;vertical-slice-architecture;event-driven-architecture</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

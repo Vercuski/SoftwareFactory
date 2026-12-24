@@ -33,6 +33,7 @@ else
   PROJECT="factory-service-verify"
   CSPROJ=$(find "$SERVICE" -name '*.Presentation.API.csproj' -not -path '*/bin/*' -not -path '*/obj/*' | head -1)
   [ -n "$CSPROJ" ] || CSPROJ=$(find "$SERVICE" -name '*.Presentation.Web.csproj' -not -path '*/bin/*' -not -path '*/obj/*' | head -1)
+  [ -n "$CSPROJ" ] || CSPROJ=$(find "$SERVICE" -name '*.Api.csproj' -not -path '*/bin/*' -not -path '*/obj/*' | head -1)
   [ -n "$CSPROJ" ] || { echo "FAIL: no API or Web project in $SERVICE" >&2; exit 1; }
   COMPOSE="$SERVICE/deploy/docker-compose.yml"
   PORT_KEY=API_PORT

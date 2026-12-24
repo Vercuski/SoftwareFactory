@@ -70,7 +70,7 @@ public sealed class FactoryTools(Workspace workspace, StyleCatalog catalog, Rule
     [McpServerTool(Name = "describe_style", Title = "Describe an architecture style", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Describes one architecture style: its pinned template, and every option new_service accepts for it with the allowed values and the default. Use it to turn a request such as 'an orders API on PostgreSQL with Dapper' into new_service options.")]
     public StyleDetails DescribeStyle(
-        [Description("The style key from list_styles, for example 'vsca' or 'onion'.")] string style)
+        [Description("The style key from list_styles, for example 'vsca', 'onion' or 'eda'.")] string style)
     {
         Style found = FindStyle(style);
         return new StyleDetails(
@@ -88,7 +88,7 @@ public sealed class FactoryTools(Workspace workspace, StyleCatalog catalog, Rule
     [McpServerTool(Name = "new_service", Title = "Create a service", Destructive = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
     [Description("Creates a new .NET service (a complete solution with tests) from a style's pinned template, inside the workspace. The first use of a style downloads its template pack from nuget.org. It refuses a folder that already has files in it. Afterwards, run verify_service on the returned path to build and test it.")]
     public async Task<NewServiceResult> NewService(
-        [Description("The style key from list_styles, for example 'vsca' or 'onion'.")] string style,
+        [Description("The style key from list_styles, for example 'vsca', 'onion' or 'eda'.")] string style,
         [Description("The service name. It becomes the solution, project and namespace prefix, so use dot-separated PascalCase parts, for example 'Shop.Orders'.")] string name,
         [Description("The folder to create, relative to the workspace. Default: the service name.")] string? output = null,
         [Description("Template options from describe_style, as option name to value, for example {\"--database\": \"PostgreSql\", \"--data-access\": \"Dapper\"}. Omitted options keep their defaults.")] Dictionary<string, string>? options = null,

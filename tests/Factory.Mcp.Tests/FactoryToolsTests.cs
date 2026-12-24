@@ -31,6 +31,7 @@ internal sealed class FactoryToolsTests
 
     [TestCase("vsca")]
     [TestCase("ONION")]
+    [TestCase("eda")]
     public void Describe_style_lists_the_options_and_their_values(string key)
     {
         StyleDetails details = _tools.DescribeStyle(key);

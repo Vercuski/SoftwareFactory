@@ -42,6 +42,24 @@
         { "name": "--codeql", "values": "true|false", "default": "true" },
         { "name": "--agents", "values": "none|generic|claude", "default": "none" }
       ]
+    },
+    {
+      "key": "eda",
+      "name": "Event-Driven Architecture",
+      "description": "Service that publishes and handles events through RabbitMQ or Azure Service Bus, in vertical slices, with an outbox and inbox.",
+      "packageId": "Vercuski.EventDriven.Templates",
+      "version": "1.0.0",
+      "shortName": "eda",
+      "options": [
+        { "name": "--queue", "values": "RabbitMQ|AzureServiceBus", "default": "RabbitMQ" },
+        { "name": "--database", "values": "SqlServer|PostgreSql|MySql", "default": "SqlServer" },
+        { "name": "--aspire", "values": "true|false", "default": "false" },
+        { "name": "--shared-packages", "values": "true|false", "default": "false" },
+        { "name": "--source-generators", "values": "true|false", "default": "false" },
+        { "name": "--ci", "values": "none|github", "default": "none" },
+        { "name": "--codeql", "values": "true|false", "default": "true" },
+        { "name": "--agents", "values": "none|generic|claude", "default": "none" }
+      ]
     }
   ]
 }

@@ -43,6 +43,12 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
 - [x] Generated `AGENTS.md` names the two `specify` commands with the v1.2.0 preset for its style (vsca 3.5.3.1,
   Onion 4.1.5).
 
+## Third style: event-driven architecture
+
+- [x] Template with the same options as vsca, plus `--queue` (RabbitMQ or Azure Service Bus), pinned here as `eda`.
+- [x] Spec Kit preset (`spec-kit/factory-eda`).
+- [ ] Name the preset's `specify` commands in the generated `AGENTS.md`, once a factory release has the preset.
+
 ## Phase 3: delivery pipeline
 
 - [x] Reusable workflows: `dotnet-ci.yml` (build, architecture tests, coverage, vulnerability audit, CodeQL),

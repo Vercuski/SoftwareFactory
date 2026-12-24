@@ -24,7 +24,7 @@ internal static class CommandLine
           new               Create a service from a style.
 
         Options for new:
-          -s, --style       The architecture style: vsca or onion.
+          -s, --style       The architecture style: vsca, onion or eda.
           -o, --output      The folder to create the service in. Default: ./NAME
           --no-catalog      Do not write catalog-info.yaml, the service's entry in the
                             software catalog that the factory's portal reads.

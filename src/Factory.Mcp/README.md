@@ -8,7 +8,7 @@ architecture rules.
 
 | Tool | What it does |
 | --- | --- |
-| `list_styles` | The architecture styles (vsca, onion) and the template version each is pinned to |
+| `list_styles` | The architecture styles (vsca, onion, eda) and the template version each is pinned to |
 | `describe_style` | A style's options, allowed values and defaults |
 | `new_service` | Creates a service from a style's pinned template, inside the workspace |
 | `verify_service` | Rebuilds and tests a service; returns the VBB findings, other diagnostics and failed tests as structured data |

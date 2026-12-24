@@ -33,6 +33,7 @@ internal sealed class CommandLineTests
     [TestCase("vsca", "vsca")]
     [TestCase("onion", "onionarch")]
     [TestCase("ONION", "onionarch")]
+    [TestCase("eda", "eda")]
     public void New_selects_the_template_for_the_style(string style, string shortName)
     {
         NewCommand command = ParseNew("new", "Demo", "--style", style);
