@@ -7,6 +7,7 @@ tasks, implement) as coding agent commands. These presets fit it to services gen
 | --- | --- |
 | [`factory-vsca`](factory-vsca/) | the vsca template (Vertical Slice + Clean Architecture) |
 | [`factory-onion`](factory-onion/) | the Onion template |
+| [`factory-eda`](factory-eda/) | the Event-Driven Architecture template |
 
 Each one changes three Spec Kit templates and nothing else (no commands, no scripts):
 
@@ -16,7 +17,7 @@ Each one changes three Spec Kit templates and nothing else (no commands, no scri
 - **Plan** (`plan-template`, the Technical Context section only): .NET 11, the style's dependencies and test
   stack, `dotnet build` with 0 warnings and `dotnet test`, and where the style's code goes.
 - **Tasks** (`tasks-template`, the Path Conventions section only): the style's paths, and the service's skills
-  (`add-feature-slice` or `add-use-case`, `add-endpoint`, `add-ef-migration`, `fix-analyzer-findings`) as the unit
+  (such as `add-feature-slice`, `add-use-case`, `add-event`, `add-ef-migration`, `fix-analyzer-findings`) as the unit
   of work.
 
 Spec Kit's own commands and its other template sections are untouched, so a new Spec Kit release flows through.
@@ -31,7 +32,7 @@ specify init --here --force --script py --integration claude
 specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/<tag>/factory-vsca.zip
 ```
 
-Use `factory-onion.zip` for an Onion service, and the integration for your agent (`copilot`, `codex`,
+Use `factory-onion.zip` for an Onion service, `factory-eda.zip` for an event-driven one, and the integration for your agent (`copilot`, `codex`,
 `cursor-agent` and others; `none` for the templates alone). Then run `/speckit-constitution` in the agent: it
 fills in the constitution from the preset's template.
 

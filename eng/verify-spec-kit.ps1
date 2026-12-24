@@ -221,6 +221,13 @@ $cases = foreach ($item in $styles) {
             Options = @('--data-access', 'Dapper', '--api', 'false', '--console', 'true', '--source-generators', 'true')
         }
     }
+    elseif ($item.key -eq 'eda') {
+        [pscustomobject]@{ Key = 'eda-claude'; Item = $item; Options = @() }
+        [pscustomobject]@{
+            Key = 'eda-claude-servicebus-gen'; Item = $item
+            Options = @('--queue', 'AzureServiceBus', '--source-generators', 'true')
+        }
+    }
     else { [pscustomobject]@{ Key = "$($item.key)-claude"; Item = $item; Options = @() } }
 }
 
@@ -228,6 +235,7 @@ $cases = foreach ($item in $styles) {
 $styleSkills = @{
     vsca  = @('add-ef-migration', 'add-endpoint', 'add-feature-slice', 'fix-analyzer-findings')
     onion = @('add-ef-migration', 'add-endpoint', 'add-use-case', 'fix-analyzer-findings')
+    eda   = @('add-ef-migration', 'add-event', 'add-feature-slice', 'fix-analyzer-findings')
 }
 
 $summary = foreach ($case in $cases) {

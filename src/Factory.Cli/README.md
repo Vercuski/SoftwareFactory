@@ -2,7 +2,7 @@
 
 ```
 factory styles
-factory new NAME --style vsca|onion [-o path] [--no-catalog] [-- extra dotnet new options]
+factory new NAME --style vsca|onion|eda [-o path] [--no-catalog] [-- extra dotnet new options]
 ```
 
 `factory new` also writes `catalog-info.yaml`, the service's entry in the software catalog, which the factory's

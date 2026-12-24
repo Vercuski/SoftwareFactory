@@ -5,7 +5,7 @@
       "name": "Vertical Slice + Clean Architecture",
       "description": "Minimal API with one file per feature slice, on Clean Architecture Domain and Infrastructure layers.",
       "packageId": "Vercuski.Vertical_Slice-Clean_Architecture.Templates",
-      "version": "3.6.2.1",
+      "version": "3.6.3.1",
       "shortName": "vsca",
       "options": [
         { "name": "--data-access", "values": "EfCore|Dapper", "default": "EfCore" },
@@ -23,7 +23,7 @@
       "name": "Onion Architecture (CQRS)",
       "description": "Layered solution with a CQRS dispatcher and a choice of API, Blazor and console hosts.",
       "packageId": "Vercuski.OnionArch.Templates",
-      "version": "4.2.3",
+      "version": "4.2.5",
       "shortName": "onionarch",
       "options": [
         { "name": "--api", "values": "true|false", "default": "true" },
@@ -35,6 +35,24 @@
         { "name": "--tests", "values": "true|false", "default": "true" },
         { "name": "--docker", "values": "true|false", "default": "true" },
         { "name": "--quality-tooling", "values": "true|false", "default": "false" },
+        { "name": "--aspire", "values": "true|false", "default": "false" },
+        { "name": "--shared-packages", "values": "true|false", "default": "false" },
+        { "name": "--source-generators", "values": "true|false", "default": "false" },
+        { "name": "--ci", "values": "none|github", "default": "none" },
+        { "name": "--codeql", "values": "true|false", "default": "true" },
+        { "name": "--agents", "values": "none|generic|claude", "default": "none" }
+      ]
+    },
+    {
+      "key": "eda",
+      "name": "Event-Driven Architecture",
+      "description": "Service that publishes and handles events through RabbitMQ or Azure Service Bus, in vertical slices, with an outbox and inbox.",
+      "packageId": "Vercuski.EventDriven.Templates",
+      "version": "1.0.0.2",
+      "shortName": "eda",
+      "options": [
+        { "name": "--queue", "values": "RabbitMQ|AzureServiceBus", "default": "RabbitMQ" },
+        { "name": "--database", "values": "SqlServer|PostgreSql|MySql", "default": "SqlServer" },
         { "name": "--aspire", "values": "true|false", "default": "false" },
         { "name": "--shared-packages", "values": "true|false", "default": "false" },
         { "name": "--source-generators", "values": "true|false", "default": "false" },

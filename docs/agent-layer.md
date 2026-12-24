@@ -58,7 +58,7 @@ The package is on [nuget.org](https://www.nuget.org/packages/Vercuski.Factory.Mc
 
 ## Agent files
 
-`dotnet new vsca` and `dotnet new onionarch` take `--agents`:
+`dotnet new vsca`, `dotnet new onionarch` and `dotnet new eda` take `--agents`:
 
 | Value | Generates |
 | --- | --- |
@@ -72,12 +72,13 @@ with: the data access and database, the Aspire projects, the shared packages, th
 `--source-generators`, a deployment section only with `--ci github`, and in onion the hosts, samples and tests that
 exist. The skills follow the same options:
 
-| Skill | vsca | onion |
-| --- | --- | --- |
-| `add-feature-slice` / `add-use-case` | always | always |
-| `add-endpoint` | always | with the API host |
-| `add-ef-migration` | with EF Core | with EF Core |
-| `fix-analyzer-findings` | with `--source-generators` | with `--source-generators` |
+| Skill | vsca | onion | eda |
+| --- | --- | --- | --- |
+| `add-feature-slice` / `add-use-case` | always | always | always |
+| `add-endpoint` | always | with the API host | no: `add-feature-slice` covers it |
+| `add-event` | no | no | always |
+| `add-ef-migration` | with EF Core | with EF Core | always |
+| `fix-analyzer-findings` | with `--source-generators` | with `--source-generators` | with `--source-generators` |
 
 ### One source of truth: the templates
 
@@ -107,7 +108,7 @@ source. The checks run on generated services instead:
 
 [GitHub Spec Kit](https://github.com/github/spec-kit) runs spec-driven development (constitution, specify, plan,
 tasks, implement) as agent commands. It is language-neutral, so the factory adds a **preset per style** in
-[`spec-kit/`](../spec-kit/README.md) rather than a fork: `factory-vsca` and `factory-onion`.
+[`spec-kit/`](../spec-kit/README.md) rather than a fork: `factory-vsca`, `factory-onion` and `factory-eda`.
 
 What Spec Kit needs and does (checked with specify-cli 1.5.1, December 2026):
 

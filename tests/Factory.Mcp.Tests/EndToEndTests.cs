@@ -95,7 +95,7 @@ internal sealed class EndToEndTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(styles.GetProperty("styles").EnumerateArray().Select(s => s.GetProperty("key").GetString()), Is.EqualTo(new[] { "vsca", "onion" }));
+            Assert.That(styles.GetProperty("styles").EnumerateArray().Select(s => s.GetProperty("key").GetString()), Is.EqualTo(new[] { "vsca", "onion", "eda" }));
             Assert.That(vsca.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("name").GetString()), Does.Contain("--source-generators"));
             Assert.That(rule.GetProperty("rule").GetProperty("title").GetString(), Is.EqualTo("Type must be sealed"));
             Assert.That(rule.GetProperty("configurationKey").GetString(), Is.EqualTo("vbb_sealed_types"));

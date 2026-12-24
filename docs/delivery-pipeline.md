@@ -264,11 +264,12 @@ before the deployment (they must work with the running version too) or from the 
 
 ## In the templates: `--ci github`
 
-Both templates have an opt-in option, `--ci github` (default `none`, which generates exactly what it did before):
+The templates have an opt-in option, `--ci github` (default `none`, which generates exactly what it did before):
 
 ```
 dotnet new vsca -n Acme.Orders --ci github
 dotnet new onionarch -n Acme.Billing --ci github --database PostgreSql
+dotnet new eda -n Acme.Shipping --ci github
 ```
 
 It adds:
@@ -276,10 +277,13 @@ It adds:
 - `.github/workflows/pipeline.yml`, a caller like [the example](examples/service-pipeline.yml): CI on every pull
   request and push, an image from the API (Onion: the Web host when there is no API; a console-only Onion solution
   gets CI only), staging on `main`, and production after approval on `v*` tags. Every `uses:` line pins the same
-  factory release (`v1.2.5` today), with a comment at the top of the file saying to change them together;
+  factory release (`v1.2.5` today, `v1.2.6` in eda), with a comment at the top of the file saying to change them
+  together;
 - `deploy/docker-compose.yml`: the app on port 8080 with its database (SQL Server, PostgreSQL or MySQL, as
   generated; SQL Server for Onion's `--database All`) in a volume, the connection strings built from `DB_PASSWORD`
-  in the environment's `DEPLOY_ENV_FILE`, and, for SQL Server, a one-shot container that creates the database;
+  in the environment's `DEPLOY_ENV_FILE`, and, for SQL Server, a one-shot container that creates the database.
+  The eda template adds RabbitMQ with its own volume, or, with `--queue AzureServiceBus`, needs `QUEUE_CONNECTION`
+  in `DEPLOY_ENV_FILE`;
 - `deploy/README.md`: what runs when, and the environments and secrets to create before the first deployment.
 
 The generated service still only needs nuget.org; the factory is only referenced by the `uses:` lines. Each

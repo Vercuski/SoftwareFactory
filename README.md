@@ -1,6 +1,6 @@
 # Software Factory
 
-Creates consistent, tested .NET 11 services from two architecture styles, and keeps their shared
+Creates consistent, tested .NET 11 services from three architecture styles, and keeps their shared
 build conventions in one place.
 
 ## Styles
@@ -9,9 +9,11 @@ build conventions in one place.
 | --- | --- | --- |
 | `vsca` | Vertical Slice + Clean Architecture | You want a focused API where each feature lives in one file |
 | `onion` | Onion Architecture with CQRS | You want strict layers, or API, Blazor and console hosts over one core |
+| `eda` | Event-Driven Architecture | Your services should talk through events on RabbitMQ or Azure Service Bus |
 
-The templates are [Vertical Slice + Clean Architecture](https://www.nuget.org/packages/Vercuski.Vertical_Slice-Clean_Architecture.Templates/)
-and [Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/).
+The templates are [Vertical Slice + Clean Architecture](https://www.nuget.org/packages/Vercuski.Vertical_Slice-Clean_Architecture.Templates/),
+[Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/)
+and [Event-Driven Architecture](https://www.nuget.org/packages/Vercuski.EventDriven.Templates/).
 Their versions are pinned in [src/Factory.Core/templates.json](src/Factory.Core/templates.json), and only there.
 
 The generated services do not use `Factory.Sdk` yet. That is part of Phase 1 in the [roadmap](docs/roadmap.md).
@@ -31,6 +33,7 @@ Then, from any folder:
 factory styles
 factory new Orders --style vsca
 factory new Billing --style onion -o ./services/Billing -- --database PostgreSql --web true
+factory new Shipping --style eda -- --queue AzureServiceBus
 ```
 
 Options after `--` go to `dotnet new`. `factory styles` lists them.

@@ -151,7 +151,7 @@ function Test-AgentFiles([string] $Output, [string[]] $Options) {
         }
     }
     $leaks = @(Get-ChildItem $Output -Include AGENTS.md, CLAUDE.md, SKILL.md, .mcp.json -Recurse -Force |
-        Select-String -Pattern '\.\./|src/Factory|agents/(vsca|onion)|<Service>|<!--#')
+        Select-String -Pattern '\.\./|src/Factory|agents/(vsca|onion|eda)|<Service>|<!--#')
     if ($leaks) { return "agent files refer to the factory or keep template markers: $($leaks[0])" }
     $script:agentsNote = "agent files: $($skills.Count) skills, $($listed.Count) rules"
 }
