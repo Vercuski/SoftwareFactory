@@ -178,16 +178,18 @@ internal sealed class PortalPagesTests
         Assert.That(page, Does.Contain("There is no repository named nothing."));
     }
 
-    [Test]
-    public async Task The_create_form_offers_each_option_of_the_style()
+    [TestCase("vsca")]
+    [TestCase("onion")]
+    [TestCase("eda")]
+    public async Task The_create_form_offers_each_option_of_the_style(string key)
     {
         using HttpClient client = factory.CreateClient();
-        Style onion = StyleCatalog.Load().Find("onion")!;
+        Style style = StyleCatalog.Load().Find(key)!;
 
-        string page = await client.GetStringAsync(new Uri("/create/onion", UriKind.Relative));
+        string page = await client.GetStringAsync(new Uri($"/create/{key}", UriKind.Relative));
 
         Assert.That(page, Does.Contain("__RequestVerificationToken"));
-        foreach (StyleOption option in onion.Options)
+        foreach (StyleOption option in style.Options)
         {
             Assert.That(page, Does.Contain($"name=\"option:{option.Name.TrimStart('-')}\""));
         }

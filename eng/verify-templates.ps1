@@ -107,7 +107,10 @@ function Test-Pipeline([string] $Output, [string[]] $Options) {
     $compose = Join-Path $Output 'deploy' 'docker-compose.yml'
     if (-not (Test-Path $compose)) { return "pipeline pins $refs; no deploy/docker-compose.yml" }
     $envFile = Join-Path $Output 'deploy' '.env.verify'
-    "API_IMAGE=ghcr.io/acme/verify:sha-0`nDB_PASSWORD=Verify-only-1x" | Set-Content $envFile
+    # What DEPLOY_ENV_FILE would add: the database password, and the Azure Service Bus connection string an eda
+    # service with --queue AzureServiceBus needs (the RabbitMQ one runs its broker in the compose file).
+    "API_IMAGE=ghcr.io/acme/verify:sha-0`nDB_PASSWORD=Verify-only-1x`nQUEUE_CONNECTION=Endpoint=sb://verify.servicebus.windows.net/" |
+        Set-Content $envFile
     # -Force: on Linux a dot-file counts as hidden, and Remove-Item refuses hidden items without it.
     try {
         $config = & docker compose --env-file $envFile -f $compose config --quiet 2>&1
@@ -195,6 +198,17 @@ $cases = foreach ($item in $styles) {
     [pscustomobject]@{
         Key = "$($item.key)-agents-claude-gen-ci"; Item = $item
         Options = @('--agents', 'claude', '--source-generators', 'true', '--ci', 'github')
+    }
+    # The queue and database choices only the Event-Driven template has.
+    if ($item.key -eq 'eda') {
+        [pscustomobject]@{
+            Key = 'eda-servicebus-postgresql'; Item = $item; Options = @('--queue', 'AzureServiceBus', '--database', 'PostgreSql')
+        }
+        [pscustomobject]@{ Key = 'eda-mysql-aspire'; Item = $item; Options = @('--database', 'MySql', '--aspire', 'true') }
+        [pscustomobject]@{
+            Key = 'eda-ci-servicebus-mysql'; Item = $item
+            Options = @('--ci', 'github', '--queue', 'AzureServiceBus', '--database', 'MySql')
+        }
     }
 }
 
