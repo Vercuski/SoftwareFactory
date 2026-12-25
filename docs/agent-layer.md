@@ -155,12 +155,12 @@ notice in its summary, and you create the release and re-run the job. The zips t
 ### In the templates
 
 The templates do not run Spec Kit or depend on it. With `--agents claude` or `generic`, the generated `AGENTS.md`
-ends with an optional "Spec-driven development" section that names the two commands for its style (vsca 3.5.3.1
-and Onion 4.1.5 and later):
+ends with an optional "Spec-driven development" section that names the two commands for its style (vsca 3.5.3.1,
+Onion 4.1.5 and eda 1.0.1.1, and later):
 
 ```
 specify init --here --force --script py --integration claude    # or <agent> for --agents generic
-specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/v1.2.0/factory-<style>.zip
+specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/v1.2.0/factory-<style>.zip    # eda: v1.3.0
 ```
 
 `--force` skips Spec Kit's question about a non-empty folder (it changes no existing file), and `--script py` skips
