@@ -47,7 +47,7 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
 
 - [x] Template with the same options as vsca except `--data-access`, plus `--queue` (RabbitMQ or Azure Service Bus), pinned here as `eda`.
 - [x] Spec Kit preset (`spec-kit/factory-eda`).
-- [ ] Name the preset's `specify` commands in the generated `AGENTS.md`, once a factory release has the preset.
+- [x] The generated `AGENTS.md` names the preset's `specify` commands (1.0.2, with the preset of factory `v1.3.0`).
 
 ## Phase 3: delivery pipeline
 
