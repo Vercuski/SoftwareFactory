@@ -17,6 +17,12 @@ public sealed class PortalOptions
     [RegularExpression(@"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
     public string FactoryRepository { get; init; } = "Vercuski/SoftwareFactory";
 
+    /// <summary>
+    /// Gets whether the templates come from the factory repository's current <c>templates.json</c>, so that a merged
+    /// registration shows up without a new release of the portal. False uses the copy built into the portal.
+    /// </summary>
+    public bool LiveTemplates { get; init; } = true;
+
     /// <summary>Gets how long GitHub's answers are kept before they are read again, in minutes.</summary>
     [Range(0, 1440)]
     public int CacheMinutes { get; init; } = 10;

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -87,15 +89,88 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
+    // The file is not embedded in HTML, so characters such as + stay readable.
+    private static readonly JsonSerializerOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>Reads the catalog embedded in this assembly.</summary>
     /// <returns>The catalog.</returns>
     public static StyleCatalog Load()
     {
         using Stream stream = typeof(StyleCatalog).Assembly.GetManifestResourceStream("templates.json")
             ?? throw new InvalidOperationException("The embedded templates.json is missing.");
-        return JsonSerializer.Deserialize<StyleCatalog>(stream, SerializerOptions)
-            ?? throw new InvalidOperationException("The embedded templates.json is empty.");
+        using StreamReader reader = new(stream);
+        return Parse(reader.ReadToEnd());
     }
+
+    /// <summary>Reads a catalog in the format of <c>templates.json</c>.</summary>
+    /// <param name="json">The file's text.</param>
+    /// <returns>The catalog.</returns>
+    /// <exception cref="FormatException">The text is not a usable catalog.</exception>
+    public static StyleCatalog Parse(string json)
+    {
+        StyleCatalog? catalog;
+        try
+        {
+            catalog = JsonSerializer.Deserialize<StyleCatalog>(json, SerializerOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new FormatException($"templates.json cannot be read: {exception.Message}", exception);
+        }
+
+        bool complete = catalog?.Styles is { Count: > 0 } styles && styles.All(style =>
+            style is { Key: not null, Name: not null, Description: not null, PackageId: not null, Version: not null, ShortName: not null, Options: not null }
+            && style.Options.All(option => option is { Name: not null, Values: not null, Default: not null }));
+        if (!complete)
+        {
+            throw new FormatException("templates.json has no styles, or a style without all of its fields.");
+        }
+
+        return catalog!.Styles.Select(style => style.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == catalog.Styles.Count
+            ? catalog
+            : throw new FormatException("templates.json has the same style key more than once.");
+    }
+
+    /// <summary>
+    /// Returns this catalog with <paramref name="style"/> in the place of the style with the same key, or at the end
+    /// when there is none.
+    /// </summary>
+    /// <param name="style">The style.</param>
+    /// <returns>The new catalog.</returns>
+    public StyleCatalog With(Style style) =>
+        Find(style.Key) is null
+            ? new StyleCatalog([.. Styles, style])
+            : new StyleCatalog([.. Styles.Select(existing => string.Equals(existing.Key, style.Key, StringComparison.OrdinalIgnoreCase) ? style : existing)]);
+
+    /// <summary>
+    /// Writes the catalog the way <c>templates.json</c> is laid out, with one option per line, so that a registration
+    /// changes only the lines of its own style.
+    /// </summary>
+    /// <returns>The file's text, with <c>\n</c> line endings.</returns>
+    public string ToJson() => $"{{\n  \"styles\": [\n{string.Join(",\n", Styles.Select(StyleJson))}\n  ]\n}}\n";
+
+    /// <summary>Writes one style as it appears in <c>templates.json</c>.</summary>
+    /// <param name="style">The style.</param>
+    /// <returns>The JSON object, indented by four spaces.</returns>
+    public static string StyleJson(Style style)
+    {
+        StringBuilder json = new("    {\n");
+        foreach ((string name, string value) in new[]
+        {
+            ("key", style.Key), ("name", style.Name), ("description", style.Description),
+            ("packageId", style.PackageId), ("version", style.Version), ("shortName", style.ShortName),
+        })
+        {
+            json.Append("      \"").Append(name).Append("\": ").Append(Quote(value)).Append(",\n");
+        }
+
+        json.Append("      \"options\": [");
+        json.AppendJoin(',', style.Options.Select(option =>
+            $"\n        {{ \"name\": {Quote(option.Name)}, \"values\": {Quote(option.Values)}, \"default\": {Quote(option.Default)} }}"));
+        return json.Append(style.Options.Count == 0 ? "]\n    }" : "\n      ]\n    }").ToString();
+    }
+
+    private static string Quote(string value) => JsonSerializer.Serialize(value, WriterOptions);
 
     /// <summary>Returns the style with the key <paramref name="key"/>, ignoring case, or null.</summary>
     /// <param name="key">The style key.</param>

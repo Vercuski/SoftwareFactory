@@ -15,6 +15,7 @@ The templates are [Vertical Slice + Clean Architecture](https://www.nuget.org/pa
 [Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/)
 and [Event-Driven Architecture](https://www.nuget.org/packages/Vercuski.EventDriven.Templates/).
 Their versions are pinned in [src/Factory.Core/templates.json](src/Factory.Core/templates.json), and only there.
+The portal's [Register a template](docs/portal.md#register-a-template) page adds another, or moves one to a newer version.
 
 The generated services do not use `Factory.Sdk` yet. That is part of Phase 1 in the [roadmap](docs/roadmap.md).
 

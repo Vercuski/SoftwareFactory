@@ -4,13 +4,48 @@
 the factory, and creating new ones. It is an ASP.NET Core Blazor app with server-rendered pages, and it reads
 everything from GitHub, so it has no database.
 
-It has three pages:
+It has four pages:
 
 | Page | What it shows |
 | --- | --- |
 | **Services** (`/`) | The repositories in one GitHub account that have a `catalog-info.yaml` at their root, with the style, template version (flagged when it is older than the factory's pin), lifecycle, owner and scorecard summary (such as 5/6, coloured by the worst check) of each. The other repositories are listed underneath. |
 | **Service** (`/services/{repository}`) | The service's catalog entry and its scorecard (below). It works for any repository in the account, so it also says what a repository is missing to be a service. |
 | **Create a service** (`/create`) | A form per style, built from `templates.json`: a name and every template option with its allowed values. It creates the service with the same code as `factory new`, including its `catalog-info.yaml`, and either downloads it as a zip or, for a signed-in user, creates a GitHub repository with the service as its first commit. |
+| **Register a template** (`/templates/register`) | Checks a template package from nuget.org, reports what it is missing, and opens a pull request that adds it to `templates.json` (below). |
+
+## Register a template
+
+Give the template a name, a description and the address of its package on nuget.org, such as
+`https://www.nuget.org/packages/Vercuski.OnionArch.Templates/`. The portal downloads the latest stable version (or the
+version at the end of the address), reads it and shows a report. Nothing in the package runs while it is read.
+
+| Result | What it means |
+| --- | --- |
+| Required | The factory cannot use the template until this changes: there is no single solution template, no usable `shortName`, no `sourceName` or no C# project; it runs a script post-action or writes outside the service's folder; an option must be given but is free text or has no default; or `dotnet new` fails. |
+| Recommended | Services can be created, but miss something: `--ci`, `--codeql`, `--agents`, `--shared-packages`, `--source-generators` or `--aspire` as the factory's own templates have them, the newest factory workflows, a Spec Kit preset, tests, or .NET 11. |
+| Not checked | It is checked elsewhere, or could not be read. |
+
+The options come from the package's `template.json` and `dotnetcli.host.json`. The create form offers true/false and
+fixed-choice options; an optional free-text or numeric one is left out, and services get its default.
+
+For a signed-in user, the portal also creates a service with every option given, and deletes it. It never builds it:
+building runs the package's MSBuild code, which could reach the portal's GitHub tokens. A template with post-actions
+such as a restore is not tried in the portal for the same reason. The pull request's CI does both.
+
+**Open pull request** adds the entry to `src/Factory.Core/templates.json` on a branch of `Portal:FactoryRepository`, as
+the signed-in user. Its CI runs `eng/verify-templates.ps1`, which builds and tests a service for each case whose options
+the template has. Merge it to use the template.
+
+**The key** is what `factory new --style` and each service's `catalog-info.yaml` call the style. Left empty, a new
+package gets its template's short name, and a registered package keeps its key: it cannot be registered under another
+one, because existing services would then name a style the factory does not have.
+
+**To move a style to a newer version**, register its package again. The entry is replaced in place; when nothing would
+change, the portal says so and opens nothing.
+
+The portal reads `templates.json` from the factory repository's default branch every `Portal:CacheMinutes`, or at once
+after **Read again**. When it cannot, it keeps the last one it read (at first, the one built into it) and says so on the
+create page.
 
 ## The catalog entry
 
@@ -109,7 +144,8 @@ At sign-in the portal asks GitHub for two scopes:
   `--ci github`, or with the factory's workflows, has `.github/workflows` files, and GitHub answers 404 to a push that
   writes them without this scope.
 
-The portal only reads repositories and creates new ones. A sign-in from before the portal asked for a scope is sent
+The portal reads repositories, creates new ones, and writes to an existing one only to open a registration pull request
+in `Portal:FactoryRepository`. A sign-in from before the portal asked for a scope is sent
 back to GitHub to approve it.
 
 ## Create a repository
@@ -147,6 +183,7 @@ of failing, so there is nothing to delete by hand. A repository with anything el
 | `Portal:GitHub:ClientSecret` | `Portal__GitHub__ClientSecret` | none | The OAuth app's client secret |
 | `Portal:AllowedLogins` | `Portal__AllowedLogins__0`, `__1`, ... | `Vercuski` (in `appsettings.json`) | The GitHub logins allowed in when sign-in is on |
 | `Portal:FactoryRepository` | `Portal__FactoryRepository` | `Vercuski/SoftwareFactory` | The repository whose workflows and tags the scorecard compares with |
+| `Portal:LiveTemplates` | `Portal__LiveTemplates` | `true` | Read the templates from the factory repository; `false` uses the copy built into the portal, for example to try a local change to `templates.json` |
 | `Portal:CacheMinutes` | `Portal__CacheMinutes` | `10` | How long GitHub's answers are kept; each page has a **Read again** link |
 
 Without a token the portal reads public repositories only, and GitHub allows 60 requests an hour. Listing the

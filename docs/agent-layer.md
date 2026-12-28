@@ -30,7 +30,9 @@ errors with the allowed values in the message.
 
 The catalog (`templates.json`), the template hive and `dotnet new` invocation moved from `Factory.Cli` into a
 library, `src/Factory.Core`, that both the CLI and the server reference. The server does not shell out to the
-`factory` command. `verify_service` runs the .NET CLI, as a person would.
+`factory` command. Both read the factory repository's current `templates.json` when they start, so a newly registered
+template needs no release of either, and fall back to the copy built into them; `FACTORY_CATALOG` can name another
+https address or file, or `embedded` for the built-in copy. `verify_service` runs the .NET CLI, as a person would.
 
 `explain_rule` loads the rule descriptors from the analyzer, code fix and generator assemblies themselves, so a
 renamed or added rule shows up without editing the server. The fix advice per rule (`RuleGuidance.cs`) is the one

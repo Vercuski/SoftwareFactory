@@ -1,7 +1,22 @@
 using Factory.Cli;
 using Factory.Core;
 
-StyleCatalog catalog = StyleCatalog.Load();
+// Help needs no catalog, so it does not wait for the network.
+StyleCatalog catalog;
+if (args is ["new" or "styles", ..])
+{
+    LoadedCatalog loaded = await LiveStyleCatalog.LoadAsync();
+    if (loaded.Problem is not null)
+    {
+        Console.Error.WriteLine($"warning: {loaded.Problem}");
+    }
+
+    catalog = loaded.Catalog;
+}
+else
+{
+    catalog = StyleCatalog.Load();
+}
 
 switch (CommandLine.Parse(args, catalog))
 {

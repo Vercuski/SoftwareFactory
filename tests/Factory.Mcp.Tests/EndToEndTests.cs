@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Factory.Core;
 using Factory.Mcp;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -38,6 +39,9 @@ internal sealed class EndToEndTests
             {
                 // A template folder of its own, kept between runs so the pack is downloaded once.
                 ["FACTORY_HOME"] = Path.Combine(Path.GetTempPath(), "factory-mcp-e2e-home"),
+
+                // The catalog of the commit under test, not the one on the main branch.
+                [LiveStyleCatalog.Variable] = LiveStyleCatalog.Embedded,
             },
             StandardErrorLines = _serverErrors.Enqueue,
         });
@@ -95,7 +99,7 @@ internal sealed class EndToEndTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(styles.GetProperty("styles").EnumerateArray().Select(s => s.GetProperty("key").GetString()), Is.EqualTo(new[] { "vsca", "onion", "eda" }));
+            Assert.That(styles.GetProperty("styles").EnumerateArray().Select(s => s.GetProperty("key").GetString()), Is.EqualTo(StyleCatalog.Load().Styles.Select(style => style.Key)).And.SupersetOf(new[] { "vsca", "onion", "eda" }));
             Assert.That(vsca.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("name").GetString()), Does.Contain("--source-generators"));
             Assert.That(rule.GetProperty("rule").GetProperty("title").GetString(), Is.EqualTo("Type must be sealed"));
             Assert.That(rule.GetProperty("configurationKey").GetString(), Is.EqualTo("vbb_sealed_types"));

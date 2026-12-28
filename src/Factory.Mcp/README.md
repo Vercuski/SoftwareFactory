@@ -8,7 +8,7 @@ architecture rules.
 
 | Tool | What it does |
 | --- | --- |
-| `list_styles` | The architecture styles (vsca, onion, eda) and the template version each is pinned to |
+| `list_styles` | The architecture styles (such as vsca, onion and eda) and the template version each is pinned to |
 | `describe_style` | A style's options, allowed values and defaults |
 | `new_service` | Creates a service from a style's pinned template, inside the workspace |
 | `verify_service` | Rebuilds and tests a service; returns the VBB findings, other diagnostics and failed tests as structured data |
@@ -40,6 +40,9 @@ For Claude Code, VS Code, Cursor and other clients, an `.mcp.json` such as:
   }
 }
 ```
+
+The server reads the factory repository's current styles from GitHub when it starts, and uses the ones built into it when
+it cannot. Set `FACTORY_CATALOG` to `embedded` to always use those, or to another https address or a file.
 
 `new_service` downloads the pinned template pack from nuget.org on first use, into `~/.factory/templates` (or
 `FACTORY_HOME`). It needs the .NET 11 SDK. Like `factory new`, it also writes the service's `catalog-info.yaml` for the

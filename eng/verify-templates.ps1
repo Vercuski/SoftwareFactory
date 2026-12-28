@@ -10,6 +10,10 @@
     Versions come from src/Factory.Core/templates.json. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
 
+    A case runs only for a style whose catalog entry has every option and value it needs, so a registered template
+    without, say, --agents is verified without the --agents cases. Those are listed as SKIP. A style whose template
+    has no test project passes when it builds, and the summary says so.
+
     Tests that need Docker and could not run, because they failed or skipped themselves, are
     reported as DOCKER and never as PASS.
 
@@ -176,7 +180,16 @@ New-Item -ItemType Directory -Force $verify, $logs | Out-Null
 '<Project />' | Set-Content (Join-Path $verify 'Directory.Packages.props')
 'root = true' | Set-Content (Join-Path $verify '.editorconfig')
 
-$cases = foreach ($item in $styles) {
+# Whether the style has every option and value of a case, by its catalog entry.
+function Test-CaseOptions([object] $Item, [string[]] $Options) {
+    for ($i = 0; $i -lt $Options.Count; $i += 2) {
+        $option = @($Item.options | Where-Object { $_.name -eq $Options[$i] })
+        if ($option.Count -eq 0 -or $Options[$i + 1] -notin ($option[0].values -split '\|')) { return $false }
+    }
+    return $true
+}
+
+$allCases = foreach ($item in $styles) {
     [pscustomobject]@{ Key = $item.key; Item = $item; Options = @() }
     [pscustomobject]@{ Key = "$($item.key)-aspire"; Item = $item; Options = @('--aspire', 'true') }
     [pscustomobject]@{ Key = "$($item.key)-shared"; Item = $item; Options = @('--shared-packages', 'true') }
@@ -211,6 +224,13 @@ $cases = foreach ($item in $styles) {
         }
     }
 }
+
+$cases = @($allCases | Where-Object { Test-CaseOptions $_.Item $_.Options })
+$skipped = @($allCases | Where-Object { -not (Test-CaseOptions $_.Item $_.Options) })
+
+# The factory's own templates have every option, so a case of theirs that would be skipped is a mistake in the catalog.
+$lost = @($skipped | Where-Object { $_.Item.key -in 'vsca', 'onion', 'eda' })
+if ($lost) { throw "The catalog lacks options these cases need: $(($lost | ForEach-Object Key) -join ', ')." }
 
 $summary = foreach ($case in $cases) {
     $item = $case.Item
@@ -248,7 +268,11 @@ $summary = foreach ($case in $cases) {
         if ($failed.Count -gt 0) { $status = 'FAIL' }
         elseif ($docker.Count -gt 0) { $status = 'DOCKER' }
         elseif (-not $testsOk) { $detail += '; dotnet test failed' }
-        elseif ($tests.Passed -eq 0) { $detail += '; no tests ran' }
+        elseif ($tests.Passed -eq 0) {
+            $testProjects = @(Get-ChildItem $output -Filter *.csproj -Recurse | Select-String -Pattern 'Microsoft.NET.Test.Sdk' -List)
+            if ($testProjects) { $detail += '; no tests ran' }
+            else { $status = 'PASS'; $detail = 'builds; the template has no test project' }
+        }
         else { $status = 'PASS' }
 
         if ($case.Options -contains '--ci') {
@@ -278,6 +302,10 @@ foreach ($row in $summary) {
         $kind = $test.Docker ? 'docker' : $test.Skipped ? 'skipped' : 'failed'
         Write-Host "          [$kind] $($test.Name): $($test.Reason)"
     }
+}
+
+foreach ($case in $skipped) {
+    Write-Host ('{0,-7} {1,-30} {2,-8} {3}' -f 'SKIP', $case.Key, $case.Item.version, "the template has no $($case.Options -join ' ')")
 }
 
 if ($summary.Status -contains 'FAIL') { exit 1 }

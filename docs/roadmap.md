@@ -24,6 +24,8 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
 - [x] Sign-in with GitHub (OAuth app, allowed logins); GitHub is called as the signed-in user.
 - [x] Create the GitHub repository for a new service and push it as one commit, through the GitHub API.
 - [x] Scorecards for every service on the services page, when GitHub is called with a token.
+- [x] **Register a template**: a package from nuget.org is checked, reported on and proposed in a pull request; the portal,
+  the CLI and the MCP server read the merged `templates.json` at run time ([details](portal.md#register-a-template)).
 - [ ] Set up a new repository's environments and secrets, so its pipeline can deploy.
 
 ## Phase 4: agent layer

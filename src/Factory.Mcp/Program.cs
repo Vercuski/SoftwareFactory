@@ -17,6 +17,12 @@ catch (DirectoryNotFoundException exception)
     return 2;
 }
 
+LoadedCatalog styles = await LiveStyleCatalog.LoadAsync();
+if (styles.Problem is not null)
+{
+    await Console.Error.WriteLineAsync(styles.Problem);
+}
+
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = [] });
 
 // Standard output carries the protocol, so every log line goes to standard error.
@@ -24,7 +30,7 @@ builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogL
 
 builder.Services
     .AddSingleton(workspace)
-    .AddSingleton(StyleCatalog.Load())
+    .AddSingleton(styles.Catalog)
     .AddSingleton<RuleCatalog>()
     .AddMcpServer(options =>
     {
