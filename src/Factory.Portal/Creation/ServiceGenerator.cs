@@ -33,12 +33,82 @@ public sealed record ServiceArchive(string FileName, byte[] Content);
 /// Creates a service from a style's pinned template with <see cref="TemplateRunner"/>, the same code that
 /// <c>factory new</c> runs, including its <c>catalog-info.yaml</c>, and returns it as a zip.
 /// </summary>
-/// <param name="styles">The factory's style catalog.</param>
+/// <param name="currentStyles">Returns the factory's style catalog, which can change while the portal runs.</param>
 /// <param name="logger">The logger.</param>
-public sealed partial class ServiceGenerator(StyleCatalog styles, ILogger<ServiceGenerator> logger) : IDisposable
+public sealed partial class ServiceGenerator(Func<StyleCatalog> currentStyles, ILogger<ServiceGenerator> logger) : IDisposable
 {
+    private const string ProbeName = "Factory.Probe";
+
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMinutes(3);
+
     // One at a time: the first use of a style installs its template, and dotnet new is quick after that.
     private readonly SemaphoreSlim gate = new(1, 1);
+
+    /// <summary>Initializes a new instance of the <see cref="ServiceGenerator"/> class for a catalog that does not change.</summary>
+    /// <param name="styles">The factory's style catalog.</param>
+    /// <param name="logger">The logger.</param>
+    public ServiceGenerator(StyleCatalog styles, ILogger<ServiceGenerator> logger)
+        : this(() => styles, logger)
+    {
+    }
+
+    /// <summary>
+    /// Creates a service from a style that is not registered yet, with every option set to its default, and deletes it.
+    /// It is not built, because building would run the package's code in the portal.
+    /// </summary>
+    /// <param name="style">The style.</param>
+    /// <param name="cancellationToken">A token that stops `dotnet new`.</param>
+    /// <returns>What is wrong with what the template creates, or null.</returns>
+    public async Task<string?> ProbeAsync(Style style, CancellationToken cancellationToken)
+    {
+        string work = Path.Combine(Path.GetTempPath(), "factory-portal", Guid.NewGuid().ToString("N"));
+        string output = Path.Combine(work, ProbeName);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ProbeTimeout);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            List<string> arguments = [.. style.Options.SelectMany(option => new[] { option.Name, option.Default })];
+            ProcessResult result = await TemplateRunner.CreateAsync(style, ProbeName, output, arguments, capture: true, catalogInfo: false, timeout.Token)
+                .ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                LogFailed(result.ExitCode, result.Output);
+                return $"dotnet new failed with exit code {result.ExitCode}: {Tail(result.Output)}";
+            }
+
+            return ProblemWith(output);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return $"dotnet new did not finish in {ProbeTimeout.TotalMinutes:0} minutes.";
+        }
+        finally
+        {
+            gate.Release();
+            TryDelete(work);
+        }
+    }
+
+    /// <summary>Checks that `dotnet build` in a created service's folder finds one thing to build, named after the service.</summary>
+    /// <param name="folder">The service's folder.</param>
+    /// <returns>What is wrong, or null.</returns>
+    internal static string? ProblemWith(string folder)
+    {
+        string[] root = Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder).Select(file => Path.GetFileName(file))] : [];
+        string[] solutions = [.. root.Where(file => Path.GetExtension(file).ToUpperInvariant() is ".SLN" or ".SLNX")];
+        string[] targets = solutions.Length > 0 ? solutions : [.. root.Where(file => Path.GetExtension(file).Equals(".csproj", StringComparison.OrdinalIgnoreCase))];
+        return targets switch
+        {
+            [] => "The service has no solution or project in its root folder.",
+            [string only] when !only.Contains(ProbeName, StringComparison.Ordinal) => $"{only} is not named after the service.",
+            [_] => null,
+            _ => $"The service has {targets.Length} solutions or projects in its root folder, so dotnet build cannot choose one: {string.Join(", ", targets)}.",
+        };
+    }
+
+    private static string Tail(string output) =>
+        string.Join('\n', output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).TakeLast(8));
 
     /// <summary>Creates the service and zips it.</summary>
     /// <param name="request">The request.</param>
@@ -67,6 +137,7 @@ public sealed partial class ServiceGenerator(StyleCatalog styles, ILogger<Servic
     /// <exception cref="ServiceRequestException">The style, name or options are not valid, or `dotnet new` failed.</exception>
     public async Task<T> GenerateAsync<T>(ServiceRequest request, Func<string, CancellationToken, Task<T>> use, CancellationToken cancellationToken)
     {
+        StyleCatalog styles = currentStyles();
         Style style = styles.Find(request.Style)
             ?? throw new ServiceRequestException($"Unknown style '{request.Style}'. Choose one of: {string.Join(", ", styles.Styles.Select(s => s.Key))}.");
         if (!StyleCatalog.IsValidServiceName(request.Name))
@@ -97,8 +168,7 @@ public sealed partial class ServiceGenerator(StyleCatalog styles, ILogger<Servic
             if (!result.Succeeded)
             {
                 LogFailed(result.ExitCode, result.Output);
-                string tail = string.Join('\n', result.Output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).TakeLast(8));
-                throw new ServiceRequestException($"dotnet new failed with exit code {result.ExitCode}:\n{tail}");
+                throw new ServiceRequestException($"dotnet new failed with exit code {result.ExitCode}:\n{Tail(result.Output)}");
             }
 
             if (request.Owner is not null || request.ProjectSlug is not null)
@@ -239,9 +309,10 @@ public static class RefreshEndpoints
     /// <param name="endpoints">The app.</param>
     /// <returns>The endpoint.</returns>
     public static RouteHandlerBuilder MapRefresh(this IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/refresh", (string? to, ServiceCatalog catalog) =>
+        endpoints.MapGet("/refresh", (string? to, ServiceCatalog catalog, CurrentStyles styles) =>
         {
             catalog.Refresh();
+            styles.Expire();
             return Results.LocalRedirect(PortalAuthentication.LocalPath(to));
         });
 }

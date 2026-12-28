@@ -21,6 +21,8 @@
     - The tasks template names exactly the skills the style's services can have, and each generated service's
       skills are among them.
 
+    A registered style without a preset is listed and left out. The factory's own styles must each have one.
+
     Needs the `specify` CLI (specify-cli, pinned in CI) and a Python 3 with PyYAML, which Spec Kit's scripts use to
     compose the templates.
 
@@ -160,6 +162,11 @@ function Test-SpecKitFiles([string] $Service, [hashtable] $Before, [string] $Pre
 $catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
 $styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
 if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
+
+$without = @($styles | Where-Object {
+        $_.key -notin 'vsca', 'onion', 'eda' -and -not (Test-Path (Join-Path $presets "factory-$($_.key)" 'preset.yml')) })
+foreach ($item in $without) { Write-Host "SKIP: style $($item.key) has no preset in spec-kit/factory-$($item.key)." }
+$styles = @($styles | Where-Object { $_ -notin $without })
 
 $sources = @{}
 foreach ($pair in $TemplateSource) {

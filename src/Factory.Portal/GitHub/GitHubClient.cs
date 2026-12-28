@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
@@ -60,6 +61,16 @@ public sealed record GitTreeEntry(
     string Type,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Content);
+
+/// <summary>A file on a branch, with what replacing it needs.</summary>
+/// <param name="Text">The file's text.</param>
+/// <param name="Sha">The file's blob SHA.</param>
+public sealed record GitHubFile(string Text, string Sha);
+
+/// <summary>A pull request.</summary>
+/// <param name="Number">The number.</param>
+/// <param name="HtmlUrl">The pull request's page.</param>
+public sealed record GitHubPullRequest(int Number, Uri HtmlUrl);
 
 /// <summary>A git tag.</summary>
 /// <param name="Name">The tag name.</param>
@@ -337,6 +348,106 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Reads any repository the caller can see.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The repository.</returns>
+    public Task<GitHubRepository> GetRepositoryBySlugAsync(string repository, CancellationToken cancellationToken) =>
+        GetAsync<GitHubRepository>($"repos/{repository}", cancellationToken);
+
+    /// <summary>Reads the commit a branch points at.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The commit's SHA.</returns>
+    public async Task<string> GetBranchHeadAsync(string repository, string branch, CancellationToken cancellationToken) =>
+        (await GetAsync<GitReference>($"repos/{repository}/git/ref/heads/{EscapePath(branch)}", cancellationToken).ConfigureAwait(false)).Object.Sha;
+
+    /// <summary>Reads a file as it is in one commit, to replace it later.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="path">The file's path.</param>
+    /// <param name="commit">The commit's SHA.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The file.</returns>
+    public async Task<GitHubFile> GetFileAtAsync(string repository, string path, string commit, CancellationToken cancellationToken)
+    {
+        FileContent file = await GetAsync<FileContent>($"repos/{repository}/contents/{EscapePath(path)}?ref={Uri.EscapeDataString(commit)}", cancellationToken)
+            .ConfigureAwait(false);
+        return new GitHubFile(Encoding.UTF8.GetString(Convert.FromBase64String(file.Content)), file.Sha);
+    }
+
+    /// <summary>Creates a branch.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="commit">The commit it starts at.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>A task that completes when the branch exists.</returns>
+    public async Task CreateBranchAsync(string repository, string branch, string commit, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.PostAsJsonAsync(
+            new Uri($"repos/{repository}/git/refs", UriKind.Relative), new { @ref = $"refs/heads/{branch}", sha = commit }, SerializerOptions, cancellationToken)
+            .ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Replaces a file on a branch, with a commit of its own.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="path">The file's path.</param>
+    /// <param name="text">The new text.</param>
+    /// <param name="replaces">The blob SHA of the text it replaces; GitHub refuses when the file has changed since.</param>
+    /// <param name="message">The commit message.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>A task that completes when the commit is made.</returns>
+    public async Task ReplaceFileAsync(
+        string repository, string branch, string path, string text, string replaces, string message, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.PutAsJsonAsync(
+            new Uri($"repos/{repository}/contents/{EscapePath(path)}", UriKind.Relative),
+            new { message, content = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)), sha = replaces, branch },
+            SerializerOptions,
+            cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Finds the open pull request from a branch of the repository itself.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="branch">The branch.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The pull request, or null.</returns>
+    public async Task<GitHubPullRequest?> FindPullRequestAsync(string repository, string branch, CancellationToken cancellationToken)
+    {
+        string head = Uri.EscapeDataString($"{repository.Split('/')[0]}:{branch}");
+        return (await GetAsync<List<GitHubPullRequest>>($"repos/{repository}/pulls?state=open&head={head}", cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+    }
+
+    /// <summary>Opens a pull request.</summary>
+    /// <param name="repository">The repository, as <c>owner/name</c>.</param>
+    /// <param name="head">The branch with the change.</param>
+    /// <param name="baseBranch">The branch to merge it into.</param>
+    /// <param name="title">The title.</param>
+    /// <param name="body">The description, in Markdown.</param>
+    /// <param name="cancellationToken">A token that stops the request.</param>
+    /// <returns>The pull request.</returns>
+    public async Task<GitHubPullRequest> CreatePullRequestAsync(
+        string repository, string head, string baseBranch, string title, string body, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.PostAsJsonAsync(
+            new Uri($"repos/{repository}/pulls", UriKind.Relative), new { title, head, @base = baseBranch, body }, SerializerOptions, cancellationToken)
+            .ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<GitHubPullRequest>(SerializerOptions, cancellationToken).ConfigureAwait(false))!;
+    }
+
+    private async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        return (await response.Content.ReadFromJsonAsync<T>(SerializerOptions, cancellationToken).ConfigureAwait(false))!;
+    }
+
+    private static string EscapePath(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+
     private async Task<string> PostForShaAsync(string path, object body, CancellationToken cancellationToken)
     {
         using HttpResponseMessage response = await http.PostAsJsonAsync(new Uri(path, UriKind.Relative), body, SerializerOptions, cancellationToken).ConfigureAwait(false);
@@ -401,6 +512,10 @@ public sealed class GitHubClient(HttpClient http, IOptions<PortalOptions> option
         response.Headers.TryGetValues(name, out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
 
     private sealed record GitObject(string Sha);
+
+    private sealed record GitReference(GitObject Object);
+
+    private sealed record FileContent(string Content, string Sha);
 
     private sealed record ContentItem(string Name);
 

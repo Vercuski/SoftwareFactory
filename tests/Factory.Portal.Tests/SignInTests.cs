@@ -38,6 +38,7 @@ internal sealed class SignInTests
     [TestCase("/")]
     [TestCase("/services/orders")]
     [TestCase("/create/vsca")]
+    [TestCase("/templates/register")]
     public async Task Pages_send_a_visitor_to_GitHub_to_sign_in(string path)
     {
         using HttpClient client = Client();
@@ -51,13 +52,15 @@ internal sealed class SignInTests
         Assert.That(github.Requests, Is.Empty, "Nothing is read from GitHub for a visitor.");
     }
 
-    [Test]
-    public async Task Creating_a_repository_needs_sign_in_too()
+    [TestCase("/create/repository")]
+    [TestCase("/templates/inspect")]
+    [TestCase("/templates/propose")]
+    public async Task Forms_need_sign_in_too(string path)
     {
         using HttpClient client = Client();
         using FormUrlEncodedContent form = new([KeyValuePair.Create("style", "vsca"), KeyValuePair.Create("name", "Acme.Orders")]);
 
-        using HttpResponseMessage response = await client.PostAsync(new Uri("/create/repository", UriKind.Relative), form);
+        using HttpResponseMessage response = await client.PostAsync(new Uri(path, UriKind.Relative), form);
 
         Assert.That(response.StatusCode, Is.AnyOf(HttpStatusCode.Redirect, HttpStatusCode.BadRequest));
         Assert.That(github.Calls, Is.Empty);

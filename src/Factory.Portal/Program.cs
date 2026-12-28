@@ -5,6 +5,7 @@ using Factory.Portal.Catalog;
 using Factory.Portal.Components;
 using Factory.Portal.Creation;
 using Factory.Portal.GitHub;
+using Factory.Portal.Registration;
 using Microsoft.Extensions.Options;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -33,7 +34,10 @@ builder.Services.AddOptions<PortalOptions>()
 PortalOptions startupOptions = builder.Configuration.GetSection(PortalOptions.SectionName).Get<PortalOptions>() ?? new PortalOptions();
 builder.Services.AddPortalAuthentication(startupOptions);
 
-builder.Services.AddSingleton(StyleCatalog.Load());
+// The catalog follows the factory's repository. Each request sees one version of it: the middleware below reads a new
+// one when it is due, before the request's services ask for it.
+builder.Services.AddSingleton<CurrentStyles>();
+builder.Services.AddScoped(services => services.GetRequiredService<CurrentStyles>().Catalog);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<GitHubClient>((services, http) =>
@@ -44,8 +48,10 @@ builder.Services.AddHttpClient<GitHubClient>((services, http) =>
 builder.Services.AddScoped<GitHubAccess>();
 builder.Services.AddTransient<GitHubTokenHandler>();
 builder.Services.AddScoped<ServiceCatalog>();
-builder.Services.AddSingleton<ServiceGenerator>();
+builder.Services.AddSingleton(services => new ServiceGenerator(
+    () => services.GetRequiredService<CurrentStyles>().Catalog, services.GetRequiredService<ILogger<ServiceGenerator>>()));
 builder.Services.AddScoped<RepositoryPublisher>();
+builder.Services.AddTemplateRegistration();
 
 builder.Services.AddRazorComponents();
 builder.Services.AddCascadingAuthenticationState();
@@ -62,12 +68,14 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+app.UseCurrentStyles();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapPortalSignIn(startupOptions);
 app.MapServiceGeneration();
 app.MapRepositoryCreation(startupOptions);
+app.MapTemplateRegistration(startupOptions);
 app.MapRefresh();
 app.MapRazorComponents<App>();
 

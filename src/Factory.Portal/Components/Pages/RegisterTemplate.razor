@@ -1,0 +1,185 @@
+@page "/templates/register"
+@page "/templates/register/{Id:guid}"
+@inject StyleCatalog Styles
+@inject GitHubAccess Access
+@inject RegistrationReports Reports
+@inject Microsoft.Extensions.Options.IOptions<PortalOptions> Options
+
+<PageTitle>Register a template · Software Factory</PageTitle>
+
+<h1>Register a template</h1>
+<p>Add a <code>dotnet new</code> template from nuget.org to the styles services can be created in. The portal checks
+the package and reports what is missing, then opens a pull request that adds it to the factory. It can be used once that is merged.</p>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger" role="alert" style="white-space: pre-wrap">@Error</div>
+}
+else if (Id is not null && report is null)
+{
+    <div class="alert alert-warning" role="alert">That report has expired. Check the package again.</div>
+}
+
+@if (Opened is { } number)
+{
+    <div class="alert alert-success" role="status">
+        <a href="https://github.com/@Options.Value.FactoryRepository/pull/@number">Pull request #@number</a> is open.
+        Its CI builds and tests the template. Merge it to use the template here; <b>Read again</b> on the services page picks it up at once.
+    </div>
+}
+
+<form method="post" action="templates/inspect" class="col-lg-8 mb-4">
+    <AntiforgeryToken />
+    <div class="mb-3">
+        <label for="name" class="form-label">Name</label>
+        <input id="name" name="@RegistrationEndpoints.NameField" class="form-control" required maxlength="@StyleRegistration.MaxNameLength" value="@(report?.Request.Name ?? TemplateName)" placeholder="Onion Architecture (CQRS)" />
+    </div>
+    <div class="mb-3">
+        <label for="description" class="form-label">Description</label>
+        <input id="description" name="@RegistrationEndpoints.DescriptionField" class="form-control" required maxlength="@StyleRegistration.MaxDescriptionLength" value="@(report?.Request.Description ?? Description)"
+               placeholder="Layered solution with a CQRS dispatcher and a choice of API, Blazor and console hosts." />
+    </div>
+    <div class="mb-3">
+        <label for="package" class="form-label">NuGet package</label>
+        <input id="package" name="@RegistrationEndpoints.PackageField" type="url" class="form-control" required value="@(report?.Request.PackageAddress ?? Package)"
+               placeholder="https://www.nuget.org/packages/Vercuski.OnionArch.Templates/" />
+        <div class="form-text">The factory pins the latest stable version, unless the address ends with another one.</div>
+    </div>
+    <div class="mb-3">
+        <label for="key" class="form-label">Key <span class="text-muted">(optional)</span></label>
+        <input id="key" name="@RegistrationEndpoints.KeyField" class="form-control" pattern="[a-z][a-z0-9\-]{0,39}" value="@(report?.Style?.Key ?? report?.Request.Key ?? Key)" placeholder="onion" />
+        <div class="form-text">
+            What <code>factory new --style</code> and each service's <code>catalog-info.yaml</code> call it. Left empty, a registered package keeps its key,
+            and a new one gets the template's short name. Registered: @foreach (Style style in Styles.Styles)
+            {
+                <code class="me-2">@style.Key</code>
+            }
+        </div>
+    </div>
+    <button type="submit" class="btn @(report is null ? "btn-primary" : "btn-outline-primary")">@(report is null ? "Check the package" : "Check again")</button>
+</form>
+
+@if (report is not null)
+{
+    <h2 class="h4">@report.Inspection.PackageId @report.Inspection.Version</h2>
+    @if (!report.CanRegister)
+    {
+        <div class="alert alert-danger" role="alert">The factory cannot use this template yet. The required changes are listed first.</div>
+    }
+    else if (!report.Changes)
+    {
+        <div class="alert alert-info" role="note">This version is already registered as <code>@report.Style!.Key</code> with these details, so there is nothing to change.</div>
+    }
+    else
+    {
+        <div class="alert alert-success" role="note">
+            The factory can use this template@(Count(FindingLevel.Recommended) is > 0 and int recommended ? $". {recommended} recommended {(recommended == 1 ? "change is" : "changes are")} listed below; none of them blocks it." : ".")
+            @if (report.Replaces is { } replaces)
+            {
+                <span>It updates <code>@replaces.Key</code>, now at @replaces.PackageId @replaces.Version.</span>
+            }
+        </div>
+    }
+
+    <table class="table">
+        <thead><tr><th scope="col">Result</th><th scope="col">Check</th><th scope="col">What was found</th></tr></thead>
+        <tbody>
+            @foreach (TemplateFinding finding in report.Inspection.Findings.OrderBy(finding => Order(finding.Level)))
+            {
+                <tr>
+                    <td><span class="badge @Badge(finding.Level)">@Label(finding.Level)</span></td>
+                    <td>@finding.Check</td>
+                    <td>
+                        <div style="white-space: pre-wrap">@finding.Detail.Replace("`", string.Empty)</div>
+                        @if (finding.Fix is not null)
+                        {
+                            <div><b>To fix:</b> @finding.Fix</div>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (report.CanRegister && report.Changes && Opened is null)
+    {
+        <details class="mb-3">
+            <summary>The entry in <code>templates.json</code></summary>
+            <pre class="border rounded p-3 mt-2">@StyleCatalog.StyleJson(report.Style!)</pre>
+        </details>
+        @if (Access.Login is { } login)
+        {
+            <form method="post" action="templates/propose">
+                <AntiforgeryToken />
+                <input type="hidden" name="@RegistrationEndpoints.ReportField" value="@Id" />
+                <button type="submit" class="btn btn-primary">Open pull request</button>
+                <span class="form-text ms-2">Opens it in @Options.Value.FactoryRepository as @login.</span>
+            </form>
+        }
+        else
+        {
+            <div class="alert alert-secondary" role="note">Opening the pull request from here needs GitHub sign-in, which is not set up. You can add the entry above to templates.json by hand.</div>
+        }
+    }
+}
+
+@code {
+    private TemplateRegistration? report;
+
+    /// <summary>Gets or sets the ID of the report to show.</summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    /// <summary>Gets or sets the name to show again after an error.</summary>
+    [SupplyParameterFromQuery(Name = "name")]
+    public string? TemplateName { get; set; }
+
+    /// <summary>Gets or sets the description to show again after an error.</summary>
+    [SupplyParameterFromQuery(Name = "description")]
+    public string? Description { get; set; }
+
+    /// <summary>Gets or sets the package address to show again after an error.</summary>
+    [SupplyParameterFromQuery(Name = "package")]
+    public string? Package { get; set; }
+
+    /// <summary>Gets or sets the key to show again after an error.</summary>
+    [SupplyParameterFromQuery(Name = "key")]
+    public string? Key { get; set; }
+
+    /// <summary>Gets or sets the error to show.</summary>
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    /// <summary>Gets or sets the number of the pull request that was opened.</summary>
+    [SupplyParameterFromQuery(Name = "opened")]
+    public int? Opened { get; set; }
+
+    /// <inheritdoc/>
+    protected override void OnParametersSet() => report = Id is { } id ? Reports.Find(id, Access.Login) : null;
+
+    private int Count(FindingLevel level) => report!.Inspection.Findings.Count(finding => finding.Level == level);
+
+    private static int Order(FindingLevel level) => level switch
+    {
+        FindingLevel.Required => 0,
+        FindingLevel.Recommended => 1,
+        FindingLevel.NotChecked => 2,
+        _ => 3,
+    };
+
+    private static string Label(FindingLevel level) => level switch
+    {
+        FindingLevel.Required => "Required",
+        FindingLevel.Recommended => "Recommended",
+        FindingLevel.NotChecked => "Not checked",
+        _ => "OK",
+    };
+
+    private static string Badge(FindingLevel level) => level switch
+    {
+        FindingLevel.Required => "text-bg-danger",
+        FindingLevel.Recommended => "text-bg-warning",
+        FindingLevel.NotChecked => "text-bg-secondary",
+        _ => "text-bg-success",
+    };
+}
