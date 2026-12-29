@@ -1,9 +1,14 @@
 # Software Factory
 
-Creates consistent, tested .NET 11 services from three architecture styles, and keeps their shared
+Creates consistent, tested .NET 11 services from architecture templates registered with it, and keeps their shared
 build conventions in one place.
 
 ## Styles
+
+A style is a template that is registered with the factory, in
+[src/Factory.Core/templates.json](src/Factory.Core/templates.json). The list starts empty: add a template on the portal's
+[Register a template](docs/portal.md#register-a-template) page, one pull request each. `factory styles` lists what is
+registered. The factory's own templates, and the keys they are registered under, are:
 
 | Style | Architecture | Choose it when |
 | --- | --- | --- |
@@ -14,8 +19,7 @@ build conventions in one place.
 The templates are [Vertical Slice + Clean Architecture](https://www.nuget.org/packages/Vercuski.Vertical_Slice-Clean_Architecture.Templates/),
 [Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/)
 and [Event-Driven Architecture](https://www.nuget.org/packages/Vercuski.EventDriven.Templates/).
-Their versions are pinned in [src/Factory.Core/templates.json](src/Factory.Core/templates.json), and only there.
-The portal's [Register a template](docs/portal.md#register-a-template) page adds another, or moves one to a newer version.
+A registered template's version is pinned in `templates.json`, and only there. Registering it again moves it to a newer version.
 
 The generated services do not use `Factory.Sdk` yet. That is part of Phase 1 in the [roadmap](docs/roadmap.md).
 

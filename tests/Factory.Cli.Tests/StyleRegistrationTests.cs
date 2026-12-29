@@ -1,6 +1,7 @@
 using System.Net;
 using Factory.Core;
 using Factory.Core.Registration;
+using Factory.Tests;
 using NUnit.Framework;
 
 namespace Factory.Cli.Tests;
@@ -8,7 +9,7 @@ namespace Factory.Cli.Tests;
 [TestFixture]
 internal sealed class StyleRegistrationTests
 {
-    private static readonly StyleCatalog Catalog = StyleCatalog.Load();
+    private static readonly StyleCatalog Catalog = SampleStyles.Catalog;
 
     private static TemplateInspection Inspected(string packageId, string shortName, params StyleOption[] options) =>
         new(packageId, "9.0.0", shortName, options, [], true, []);
@@ -77,12 +78,47 @@ internal sealed class StyleRegistrationTests
     public void Any_other_address_is_refused(string? address) => Assert.That(NuGetPackageReference.Parse(address), Is.Null);
 
     [Test]
+    public void The_factorys_templates_registered_one_by_one_from_empty_get_the_keys_their_services_record()
+    {
+        StyleCatalog catalog = new([]);
+        foreach (Style style in Catalog.Styles)
+        {
+            catalog = StyleCatalog.Parse(catalog.With(StyleRegistration.Create(
+                new TemplateInspection(style.PackageId, style.Version, style.ShortName, style.Options, [], true, []), style.Name, style.Description, "", catalog)).ToJson());
+        }
+
+        Assert.That(catalog.ToJson(), Is.EqualTo(Catalog.ToJson()));
+    }
+
+    [TestCase("Vercuski.OnionArch.Templates", "onionarch", "registered as 'onion'")]
+    [TestCase("Acme.Hexagonal", "onion", "belongs to Vercuski.OnionArch.Templates")]
+    [TestCase("Vercuski.EventDriven.Templates", "vsca", "registered as 'eda'")]
+    public void A_key_that_services_record_is_kept_for_its_package_when_nothing_is_registered(string package, string key, string reason) =>
+        Assert.That(
+            () => StyleRegistration.Create(Inspected(package, "x"), "Name", "Description", key, new StyleCatalog([])),
+            Throws.TypeOf<RegistrationException>().With.Message.Contains(reason));
+
+    [Test]
+    public void An_empty_catalog_is_valid_and_says_what_to_do()
+    {
+        StyleCatalog empty = StyleCatalog.Parse("{\"styles\":[]}");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(empty.Styles, Is.Empty);
+            Assert.That(empty.ToJson(), Is.EqualTo("{\n  \"styles\": []\n}\n"));
+            Assert.That((CommandLine.Parse(["new", "Orders"], empty) as InvalidCommand)?.Message, Does.Contain("No template is registered yet"));
+            Assert.That((CommandLine.Parse(["new", "Orders", "--style", "vsca"], empty) as InvalidCommand)?.Message, Does.Contain("No template is registered yet"));
+        }
+    }
+
+    [Test]
     public void The_catalog_is_written_exactly_as_the_file_is()
     {
         using Stream stream = typeof(StyleCatalog).Assembly.GetManifestResourceStream("templates.json")!;
         using StreamReader reader = new(stream);
 
-        Assert.That(Catalog.ToJson(), Is.EqualTo(reader.ReadToEnd().ReplaceLineEndings("\n")));
+        Assert.That(StyleCatalog.Load().ToJson(), Is.EqualTo(reader.ReadToEnd().ReplaceLineEndings("\n")));
     }
 
     [Test]
@@ -118,7 +154,7 @@ internal sealed class StyleRegistrationTests
             Assert.That(live.Catalog.Find("new"), Is.Not.Null);
             Assert.That(live.Problem, Is.Null);
             Assert.That(embedded.Catalog.Find("new"), Is.Null);
-            Assert.That(unreadable.Catalog.Styles, Has.Count.EqualTo(Catalog.Styles.Count));
+            Assert.That(unreadable.Catalog.ToJson(), Is.EqualTo(StyleCatalog.Load().ToJson()));
             Assert.That(unreadable.Problem, Is.Not.Null);
             Assert.That(absent.Problem, Does.Contain("built-in"));
         }
@@ -157,25 +193,31 @@ internal sealed class StyleRegistrationTests
     /// Registers each pinned template again from its real package. The entry must come out exactly as it is in
     /// <c>templates.json</c>, so an option that is misspelled or missing there fails here. Needs nuget.org.
     /// </summary>
-    [TestCase("vsca")]
-    [TestCase("onion")]
-    [TestCase("eda")]
+    [TestCaseSource(typeof(SampleStyles), nameof(SampleStyles.SampleAndShipped))]
     [Category("EndToEnd")]
-    public async Task Registering_a_pinned_template_again_changes_nothing(string key)
+    public async Task Registering_a_pinned_template_again_changes_nothing(Style pinned)
     {
-        Style pinned = Catalog.Find(key)!;
+        StyleCatalog catalog = Catalog.With(pinned);
         using SocketsHttpHandler handler = new() { AutomaticDecompression = DecompressionMethods.All };
         using HttpClient http = new(handler);
 
         DownloadedPackage package = await new NuGetGallery(http).DownloadAsync(new NuGetPackageReference(pinned.PackageId, pinned.Version), CancellationToken.None);
         TemplateInspection inspection = new TemplateInspector("Vercuski/SoftwareFactory").Inspect(package.Id, package.Version, package.Content);
-        Style style = StyleRegistration.Create(inspection, pinned.Name, pinned.Description, null, Catalog);
+        Style style = StyleRegistration.Create(inspection, pinned.Name, pinned.Description, null, catalog);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(inspection.Findings.Where(finding => finding.Level != FindingLevel.Pass), Is.Empty);
+            // The factory's own templates have everything; another one may have recommendations.
+            FindingLevel[] allowed = Catalog.Find(pinned.Key) is null ? [FindingLevel.Pass, FindingLevel.Recommended, FindingLevel.NotChecked] : [FindingLevel.Pass];
+            Assert.That(inspection.Findings.Where(finding => !allowed.Contains(finding.Level)), Is.Empty);
             Assert.That(StyleCatalog.StyleJson(style), Is.EqualTo(StyleCatalog.StyleJson(pinned)));
-            Assert.That(Catalog.With(style).ToJson(), Is.EqualTo(Catalog.ToJson()));
+            Assert.That(catalog.With(style).ToJson(), Is.EqualTo(catalog.ToJson()));
+            if (Catalog.Find(pinned.Key) is not null)
+            {
+                Style first = StyleRegistration.Create(inspection, pinned.Name, pinned.Description, null, new StyleCatalog([]));
+                Assert.That(first.Key, Is.EqualTo(pinned.Key), "The first registration, without a key, gets the key existing services record.");
+                Assert.That(first.Options, Is.EquivalentTo(pinned.Options));
+            }
         }
     }
 

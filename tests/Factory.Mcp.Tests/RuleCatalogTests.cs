@@ -1,5 +1,6 @@
 using Factory.Core;
 using Factory.Mcp;
+using Factory.Tests;
 using ModelContextProtocol;
 using Vercuski.BuildingBlocks.Analyzers;
 
@@ -76,5 +77,5 @@ internal sealed class RuleCatalogTests
     public void Explain_rule_lists_the_known_rules_for_an_unknown_id() =>
         Assert.That(() => Tools().ExplainRule("VBB9999"), Throws.TypeOf<McpException>().With.Message.Contains("VBB1007"));
 
-    private static FactoryTools Tools() => new(new Workspace(Path.GetTempPath()), StyleCatalog.Load(), Rules);
+    private static FactoryTools Tools() => new(new Workspace(Path.GetTempPath()), SampleStyles.Catalog, Rules);
 }

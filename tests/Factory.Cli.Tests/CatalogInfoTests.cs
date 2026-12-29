@@ -1,4 +1,5 @@
 using Factory.Core;
+using Factory.Tests;
 using NUnit.Framework;
 
 namespace Factory.Cli.Tests;
@@ -7,7 +8,7 @@ namespace Factory.Cli.Tests;
 [TestFixture]
 internal sealed class CatalogInfoTests
 {
-    private static readonly StyleCatalog Catalog = StyleCatalog.Load();
+    private static readonly StyleCatalog Catalog = SampleStyles.Catalog;
 
     private static Style Vsca => Catalog.Find("vsca")!;
 

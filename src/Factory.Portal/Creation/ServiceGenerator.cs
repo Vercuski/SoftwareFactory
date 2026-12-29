@@ -139,7 +139,7 @@ public sealed partial class ServiceGenerator(Func<StyleCatalog> currentStyles, I
     {
         StyleCatalog styles = currentStyles();
         Style style = styles.Find(request.Style)
-            ?? throw new ServiceRequestException($"Unknown style '{request.Style}'. Choose one of: {string.Join(", ", styles.Styles.Select(s => s.Key))}.");
+            ?? throw new ServiceRequestException($"Unknown style '{request.Style}'. {styles.Choices}");
         if (!StyleCatalog.IsValidServiceName(request.Name))
         {
             throw new ServiceRequestException(

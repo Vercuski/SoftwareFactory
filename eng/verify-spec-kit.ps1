@@ -21,6 +21,8 @@
     - The tasks template names exactly the skills the style's services can have, and each generated service's
       skills are among them.
 
+    Every preset is packaged, but only those of registered styles are applied and checked.
+
     A registered style without a preset is listed and left out. The factory's own styles must each have one.
 
     Needs the `specify` CLI (specify-cli, pinned in CI) and a Python 3 with PyYAML, which Spec Kit's scripts use to
@@ -161,7 +163,7 @@ function Test-SpecKitFiles([string] $Service, [hashtable] $Before, [string] $Pre
 
 $catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
 $styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
-if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
+if ($Style -and $styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
 
 $without = @($styles | Where-Object {
         $_.key -notin 'vsca', 'onion', 'eda' -and -not (Test-Path (Join-Path $presets "factory-$($_.key)" 'preset.yml')) })
@@ -182,10 +184,15 @@ New-Item -ItemType Directory -Force $out, $logs | Out-Null
 '<Project />' | Set-Content (Join-Path $work 'Directory.Packages.props')
 
 # Package each preset: a copy with the version stamped, zipped with preset.yml at the root.
+# All of them, also for a style that is not registered at the moment: services created from it still install its preset.
 foreach ($item in $styles) {
-    $id = "factory-$($item.key)"
-    $source = Join-Path $presets $id
+    $source = Join-Path $presets "factory-$($item.key)"
     if (-not (Test-Path (Join-Path $source 'preset.yml'))) { throw "No preset for style $($item.key) in $source." }
+}
+$ids = @(Get-ChildItem $presets -Directory -Filter 'factory-*' | Where-Object { Test-Path (Join-Path $_.FullName 'preset.yml') } |
+    ForEach-Object Name | Where-Object { -not $Style -or ($_ -replace '^factory-', '') -in $Style })
+foreach ($id in $ids) {
+    $source = Join-Path $presets $id
     $stage = Join-Path $work '.stage' $id
     Copy-Item $source $stage -Recurse
     if ($Version) {
@@ -214,6 +221,11 @@ function Install-PresetArchive([string] $Service, [string] $Log, [string] $Zip) 
         return Invoke-Native $Log specify @('preset', 'add', '--from', "http://127.0.0.1:$port/$Zip") $Service
     }
     finally { Stop-Process -Id $server.Id -Force -ErrorAction Ignore }
+}
+
+if ($styles.Count -eq 0) {
+    Write-Host 'No registered style has a preset, so the presets were packaged but NOT VERIFIED. The pull request that registers a style verifies its preset.'
+    exit 0
 }
 
 $cases = foreach ($item in $styles) {

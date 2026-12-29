@@ -1,6 +1,7 @@
 using System.Net;
 using Factory.Core;
 using Factory.Portal.GitHub;
+using Factory.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +38,7 @@ internal sealed class PortalPagesTests
             .File("acme/orders", "catalog-info.yaml", OrdersCatalogInfo)
             .File("acme/orders", "AGENTS.md", "# Agents")
             .File("acme/orders", ".trivyignore", "CVE-2026-1 exp:2020-01-01\n")
+            .File("Vercuski/SoftwareFactory", "src/Factory.Core/templates.json", SampleStyles.Catalog.ToJson())
             .Json("/repos/Vercuski/SoftwareFactory/tags?per_page=100", """[{"name":"v1.2.1"},{"name":"v1.2.0"}]""")
             .Json("/user/repos?affiliation=owner,organization_member&per_page=100", $"[{FakeGitHub.Repository("orders")},{FakeGitHub.Repository("notes")}]");
 
@@ -81,7 +83,7 @@ internal sealed class PortalPagesTests
         Assert.That(page, Does.Contain("1 other repositories"));
         Assert.That(page, Does.Contain(">notes</a>"));
         Assert.That(page, Does.Not.Contain(">old</a>"), "Archived repositories are left out.");
-        Assert.That(page, Does.Contain($"pin {StyleCatalog.Load().Find("vsca")!.Version}"));
+        Assert.That(page, Does.Contain($"pin {SampleStyles.Catalog.Find("vsca")!.Version}"));
     }
 
     [Test]
@@ -184,7 +186,7 @@ internal sealed class PortalPagesTests
     public async Task The_create_form_offers_each_option_of_the_style(string key)
     {
         using HttpClient client = factory.CreateClient();
-        Style style = StyleCatalog.Load().Find(key)!;
+        Style style = SampleStyles.Catalog.Find(key)!;
 
         string page = await client.GetStringAsync(new Uri($"/create/{key}", UriKind.Relative));
 

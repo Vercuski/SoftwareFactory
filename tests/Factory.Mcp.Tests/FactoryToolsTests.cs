@@ -1,5 +1,6 @@
 using Factory.Core;
 using Factory.Mcp;
+using Factory.Tests;
 using ModelContextProtocol;
 
 namespace Factory.Mcp.Tests;
@@ -8,7 +9,7 @@ namespace Factory.Mcp.Tests;
 [TestFixture]
 internal sealed class FactoryToolsTests
 {
-    private static readonly StyleCatalog Catalog = StyleCatalog.Load();
+    private static readonly StyleCatalog Catalog = SampleStyles.Catalog;
     private string _root = null!;
     private FactoryTools _tools = null!;
 
@@ -22,6 +23,20 @@ internal sealed class FactoryToolsTests
 
     [TearDown]
     public void DeleteWorkspace() => Directory.Delete(_root, recursive: true);
+
+    [Test]
+    public void With_nothing_registered_the_tools_say_so()
+    {
+        FactoryTools tools = new(new Workspace(_root), new StyleCatalog([]), new RuleCatalog());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tools.ListStyles().Styles, Is.Empty);
+            Assert.That(tools.ListStyles().Note, Does.Contain("No template is registered yet"));
+            Assert.That(_tools.ListStyles().Note, Is.Null);
+            Assert.That(() => tools.NewService("vsca", "Orders"), Throws.TypeOf<McpException>().With.Message.Contains("No template is registered yet"));
+        }
+    }
 
     [Test]
     public void List_styles_returns_every_style_with_its_pinned_template() =>

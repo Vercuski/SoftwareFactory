@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Factory.Core;
 using Factory.Mcp;
+using Factory.Tests;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -20,6 +21,7 @@ internal sealed class EndToEndTests
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(15);
     private readonly ConcurrentQueue<string> _serverErrors = new();
     private string _root = null!;
+    private string _catalog = null!;
     private McpClient _client = null!;
 
     [OneTimeSetUp]
@@ -27,6 +29,8 @@ internal sealed class EndToEndTests
     {
         _root = Path.Combine(Path.GetTempPath(), "factory-mcp-e2e-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
+        _catalog = _root + ".json";
+        await File.WriteAllTextAsync(_catalog, SampleStyles.Catalog.ToJson());
 
         // The server's own build output sits next to the tests.
         string server = Path.Combine(AppContext.BaseDirectory, "Factory.Mcp.dll");
@@ -40,8 +44,8 @@ internal sealed class EndToEndTests
                 // A template folder of its own, kept between runs so the pack is downloaded once.
                 ["FACTORY_HOME"] = Path.Combine(Path.GetTempPath(), "factory-mcp-e2e-home"),
 
-                // The catalog of the commit under test, not the one on the main branch.
-                [LiveStyleCatalog.Variable] = LiveStyleCatalog.Embedded,
+                // The tests' own catalog, not the one on the main branch.
+                [LiveStyleCatalog.Variable] = _catalog,
             },
             StandardErrorLines = _serverErrors.Enqueue,
         });
@@ -53,6 +57,7 @@ internal sealed class EndToEndTests
     public async Task StopServer()
     {
         await _client.DisposeAsync();
+        File.Delete(_catalog);
         try
         {
             Directory.Delete(_root, recursive: true);
@@ -99,7 +104,7 @@ internal sealed class EndToEndTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(styles.GetProperty("styles").EnumerateArray().Select(s => s.GetProperty("key").GetString()), Is.EqualTo(StyleCatalog.Load().Styles.Select(style => style.Key)).And.SupersetOf(new[] { "vsca", "onion", "eda" }));
+            Assert.That(styles.GetProperty("styles").EnumerateArray().Select(s => s.GetProperty("key").GetString()), Is.EqualTo(SampleStyles.Catalog.Styles.Select(style => style.Key)).And.SupersetOf(new[] { "vsca", "onion", "eda" }));
             Assert.That(vsca.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("name").GetString()), Does.Contain("--source-generators"));
             Assert.That(rule.GetProperty("rule").GetProperty("title").GetString(), Is.EqualTo("Type must be sealed"));
             Assert.That(rule.GetProperty("configurationKey").GetString(), Is.EqualTo("vbb_sealed_types"));

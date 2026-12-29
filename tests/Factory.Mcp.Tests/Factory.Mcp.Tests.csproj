@@ -4,6 +4,10 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/SampleStyles.cs" LinkBase="Shared" />
+    <EmbeddedResource Include="../Shared/sample-styles.json" LogicalName="sample-styles.json" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="NUnit.Framework" />
   </ItemGroup>
   <ItemGroup>

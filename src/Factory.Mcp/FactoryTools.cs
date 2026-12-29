@@ -14,7 +14,8 @@ public sealed record StyleSummary(string Key, string Name, string Description, s
 
 /// <summary>The result of list_styles.</summary>
 /// <param name="Styles">The styles.</param>
-public sealed record StyleList(IReadOnlyList<StyleSummary> Styles);
+/// <param name="Note">What to do when there are no styles, or null.</param>
+public sealed record StyleList(IReadOnlyList<StyleSummary> Styles, string? Note = null);
 
 /// <summary>An option in describe_style.</summary>
 /// <param name="Name">The option, as new_service takes it.</param>
@@ -62,7 +63,7 @@ public sealed class FactoryTools(Workspace workspace, StyleCatalog catalog, Rule
     [McpServerTool(Name = "list_styles", Title = "List architecture styles", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Lists the architecture styles the Software Factory can create services in, with the template pack and version each is pinned to. Call this first when asked to create a new .NET service, then describe_style for the options of the style you pick.")]
     public StyleList ListStyles() =>
-        new([.. catalog.Styles.Select(style => new StyleSummary(style.Key, style.Name, style.Description, $"{style.PackageId}@{style.Version}"))]);
+        new([.. catalog.Styles.Select(style => new StyleSummary(style.Key, style.Name, style.Description, $"{style.PackageId}@{style.Version}"))], catalog.Styles.Count == 0 ? StyleCatalog.NothingRegistered : null);
 
     /// <summary>describe_style.</summary>
     /// <param name="style">The style key.</param>
@@ -180,7 +181,7 @@ public sealed class FactoryTools(Workspace workspace, StyleCatalog catalog, Rule
 
     private Style FindStyle(string key) =>
         catalog.Find(key)
-        ?? throw new McpException($"Unknown style '{key}'. Choose one of: {string.Join(", ", catalog.Styles.Select(s => s.Key))}.");
+        ?? throw new McpException($"Unknown style '{key}'. {catalog.Choices}");
 
     private static Dictionary<string, string> ValidateOptions(Style style, Dictionary<string, string>? options)
     {
