@@ -24,6 +24,24 @@
         { "name": "--codeql", "values": "true|false", "default": "true" },
         { "name": "--agents", "values": "none|generic|claude", "default": "none" }
       ]
+    },
+    {
+      "key": "vsca",
+      "name": "Vertical Slice + Clean Architecture",
+      "description": "Minimal API with one file per feature slice, on Clean Architecture Domain and Infrastructure layers.",
+      "packageId": "Vercuski.Vertical_Slice-Clean_Architecture.Templates",
+      "version": "3.6.3.1",
+      "shortName": "vsca",
+      "options": [
+        { "name": "--data-access", "values": "EfCore|Dapper", "default": "EfCore" },
+        { "name": "--database", "values": "SqlServer|PostgreSql|MySql", "default": "SqlServer" },
+        { "name": "--aspire", "values": "true|false", "default": "false" },
+        { "name": "--shared-packages", "values": "true|false", "default": "false" },
+        { "name": "--source-generators", "values": "true|false", "default": "false" },
+        { "name": "--ci", "values": "none|github", "default": "none" },
+        { "name": "--codeql", "values": "true|false", "default": "true" },
+        { "name": "--agents", "values": "none|generic|claude", "default": "none" }
+      ]
     }
   ]
 }
