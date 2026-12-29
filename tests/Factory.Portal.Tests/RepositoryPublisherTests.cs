@@ -4,6 +4,7 @@ using System.Text.Json;
 using Factory.Core;
 using Factory.Portal.Creation;
 using Factory.Portal.GitHub;
+using Factory.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -30,7 +31,7 @@ internal sealed class RepositoryPublisherTests
         PortalOptions options = new() { GitHub = new GitHubOptions { Owner = "acme" } };
         HttpClient http = new(fake);
         GitHubClient.Configure(http, options.GitHub);
-        StyleCatalog styles = StyleCatalog.Load();
+        StyleCatalog styles = SampleStyles.Catalog;
         ServiceGenerator generator = new(styles, NullLogger<ServiceGenerator>.Instance);
         return (new RepositoryPublisher(generator, new GitHubClient(http, Options.Create(options)), styles, Options.Create(options), time ?? new InstantTime(), NullLogger<RepositoryPublisher>.Instance), generator, http);
     }

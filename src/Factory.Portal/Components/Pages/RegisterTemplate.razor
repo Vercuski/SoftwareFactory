@@ -50,7 +50,7 @@ else if (Id is not null && report is null)
         <input id="key" name="@RegistrationEndpoints.KeyField" class="form-control" pattern="[a-z][a-z0-9\-]{0,39}" value="@(report?.Style?.Key ?? report?.Request.Key ?? Key)" placeholder="onion" />
         <div class="form-text">
             What <code>factory new --style</code> and each service's <code>catalog-info.yaml</code> call it. Left empty, a registered package keeps its key,
-            and a new one gets the template's short name. Registered: @foreach (Style style in Styles.Styles)
+            and a new one gets the template's short name. @(Styles.Styles.Count == 0 ? "None is registered yet." : "Registered:") @foreach (Style style in Styles.Styles)
             {
                 <code class="me-2">@style.Key</code>
             }

@@ -1,4 +1,5 @@
 using Factory.Core;
+using Factory.Tests;
 using NUnit.Framework;
 
 namespace Factory.Cli.Tests;
@@ -6,7 +7,7 @@ namespace Factory.Cli.Tests;
 [TestFixture]
 internal sealed class CommandLineTests
 {
-    private static readonly StyleCatalog Catalog = StyleCatalog.Load();
+    private static readonly StyleCatalog Catalog = SampleStyles.Catalog;
 
     private static Command Parse(params string[] args) => CommandLine.Parse(args, Catalog);
 

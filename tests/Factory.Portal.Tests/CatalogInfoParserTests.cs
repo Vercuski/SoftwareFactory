@@ -1,5 +1,6 @@
 using Factory.Core;
 using Factory.Portal.Catalog;
+using Factory.Tests;
 
 namespace Factory.Portal.Tests;
 
@@ -9,7 +10,7 @@ internal sealed class CatalogInfoParserTests
     [Test]
     public void What_the_factory_writes_reads_back_the_same()
     {
-        Style style = StyleCatalog.Load().Find("onion")!;
+        Style style = SampleStyles.Catalog.Find("onion")!;
         CatalogInfo written = CatalogInfo.ForNewService(style, "Shop.Billing", ["--web", "true", "--name", "a \"b\" c"]);
 
         CatalogParseResult read = CatalogInfoParser.Parse(written.ToYaml());

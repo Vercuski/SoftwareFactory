@@ -92,6 +92,12 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
     // The file is not embedded in HTML, so characters such as + stay readable.
     private static readonly JsonSerializerOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>What to say when no template is registered.</summary>
+    public const string NothingRegistered = "No template is registered yet. Add one on the portal's \"Register a template\" page.";
+
+    /// <summary>Gets a sentence with the styles to choose from, or that there are none yet.</summary>
+    public string Choices => Styles.Count == 0 ? NothingRegistered : $"Choose one of: {string.Join(", ", Styles.Select(style => style.Key))}.";
+
     /// <summary>Reads the catalog embedded in this assembly.</summary>
     /// <returns>The catalog.</returns>
     public static StyleCatalog Load()
@@ -118,12 +124,12 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
             throw new FormatException($"templates.json cannot be read: {exception.Message}", exception);
         }
 
-        bool complete = catalog?.Styles is { Count: > 0 } styles && styles.All(style =>
+        bool complete = catalog?.Styles is { } styles && styles.All(style =>
             style is { Key: not null, Name: not null, Description: not null, PackageId: not null, Version: not null, ShortName: not null, Options: not null }
             && style.Options.All(option => option is { Name: not null, Values: not null, Default: not null }));
         if (!complete)
         {
-            throw new FormatException("templates.json has no styles, or a style without all of its fields.");
+            throw new FormatException("templates.json has no list of styles, or a style without all of its fields.");
         }
 
         return catalog!.Styles.Select(style => style.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == catalog.Styles.Count
@@ -147,7 +153,7 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
     /// changes only the lines of its own style.
     /// </summary>
     /// <returns>The file's text, with <c>\n</c> line endings.</returns>
-    public string ToJson() => $"{{\n  \"styles\": [\n{string.Join(",\n", Styles.Select(StyleJson))}\n  ]\n}}\n";
+    public string ToJson() => Styles.Count == 0 ? "{\n  \"styles\": []\n}\n" : $"{{\n  \"styles\": [\n{string.Join(",\n", Styles.Select(StyleJson))}\n  ]\n}}\n";
 
     /// <summary>Writes one style as it appears in <c>templates.json</c>.</summary>
     /// <param name="style">The style.</param>

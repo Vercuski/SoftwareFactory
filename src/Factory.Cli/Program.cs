@@ -25,6 +25,11 @@ switch (CommandLine.Parse(args, catalog))
             .ExitCode;
 
     case StylesCommand:
+        if (catalog.Styles.Count == 0)
+        {
+            Console.WriteLine(StyleCatalog.NothingRegistered);
+        }
+
         foreach (Style style in catalog.Styles)
         {
             Console.WriteLine($"{style.Key}  {style.Name}");

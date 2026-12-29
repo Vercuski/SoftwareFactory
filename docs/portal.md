@@ -43,6 +43,15 @@ one, because existing services would then name a style the factory does not have
 **To move a style to a newer version**, register its package again. The entry is replaced in place; when nothing would
 change, the portal says so and opens nothing.
 
+**The factory's own templates** keep the keys their services already record, whether or not they are registered at the
+moment: `Vercuski.Vertical_Slice-Clean_Architecture.Templates` is `vsca`, `Vercuski.OnionArch.Templates` is `onion` and
+`Vercuski.EventDriven.Templates` is `eda`. Leave the key empty and the portal fills it in. No other package can take them.
+
+**With nothing registered**, the create page, `factory styles` and the MCP server's `list_styles` say so. Existing
+services still build, deploy and are listed, but their "Template version" check fails until their style is registered.
+CI has no template to verify then, and says so. Merge one registration before opening the next: each adds its entry at
+the end of the same file, so two open ones conflict.
+
 The portal reads `templates.json` from the factory repository's default branch every `Portal:CacheMinutes`, or at once
 after **Read again**. When it cannot, it keeps the last one it read (at first, the one built into it) and says so on the
 create page.

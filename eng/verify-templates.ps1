@@ -28,6 +28,8 @@
     CLAUDE.md must import AGENTS.md; .mcp.json must start Vercuski.Factory.Mcp on the service folder. The template
     repositories' own verify-template.sh checks the rest, such as every path the files name.
 
+    With no template registered there is nothing to verify: the script says so and succeeds.
+
     Exit codes: 0 everything passed, 1 something failed, 2 only Docker tests could not run.
 .PARAMETER Style
     The style keys to verify. Default: all of them.
@@ -165,6 +167,10 @@ function Test-AgentFiles([string] $Output, [string[]] $Options) {
 
 $catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
 $styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
+if (-not $Style -and $styles.Count -eq 0) {
+    Write-Host 'No template is registered in templates.json, so NOTHING WAS VERIFIED. The pull request that registers one verifies it.'
+    exit 0
+}
 if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
 
 & docker info --format '{{.ServerVersion}}' *> $null

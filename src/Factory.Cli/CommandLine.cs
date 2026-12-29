@@ -129,15 +129,14 @@ internal static class CommandLine
                 $"'{name}' is not a valid service name. Start each dot-separated part with a letter or underscore, then use letters, digits, underscores or hyphens.");
         }
 
-        string styles = string.Join(", ", catalog.Styles.Select(style => style.Key));
         if (styleKey is null)
         {
-            return new InvalidCommand($"Option '--style' is required. Choose one of: {styles}.");
+            return new InvalidCommand($"Option '--style' is required. {catalog.Choices}");
         }
 
         return catalog.Find(styleKey) is { } found
             ? new NewCommand(name, found, output, extra, catalogInfo)
-            : new InvalidCommand($"Unknown style '{styleKey}'. Choose one of: {styles}.");
+            : new InvalidCommand($"Unknown style '{styleKey}'. {catalog.Choices}");
     }
 
     private static bool IsHelp(string arg) => arg is "-h" or "--help";

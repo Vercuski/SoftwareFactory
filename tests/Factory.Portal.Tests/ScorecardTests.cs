@@ -1,6 +1,7 @@
 using Factory.Core;
 using Factory.Portal.GitHub;
 using Factory.Portal.Scorecards;
+using Factory.Tests;
 
 namespace Factory.Portal.Tests;
 
@@ -9,7 +10,7 @@ internal sealed class ScorecardTests
 {
     private const string Factory = "Vercuski/SoftwareFactory";
 
-    private static readonly StyleCatalog Styles = StyleCatalog.Load();
+    private static readonly StyleCatalog Styles = SampleStyles.Catalog;
 
     private static readonly DateOnly Today = new(2026, 12, 17);
 
