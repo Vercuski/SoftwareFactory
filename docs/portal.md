@@ -1,17 +1,57 @@
 # Developer portal
 
 `src/Factory.Portal` is a small web app for finding the factory's services, seeing how far each one has drifted from
-the factory, and creating new ones. It is an ASP.NET Core Blazor app with server-rendered pages, and it reads
-everything from GitHub, so it has no database.
+the factory, and creating new ones. It is an ASP.NET Core Blazor app with server-rendered pages. It reads the services
+from GitHub, and keeps their configuration values in a [SQL Server database](#the-configuration-database).
 
-It has four pages:
+Its pages:
 
 | Page | What it shows |
 | --- | --- |
 | **Services** (`/`) | The repositories in one GitHub account that have a `catalog-info.yaml` at their root, with the style, template version (flagged when it is older than the factory's pin), lifecycle, owner and scorecard summary (such as 5/6, coloured by the worst check) of each. The other repositories are listed underneath. |
 | **Service** (`/services/{repository}`) | The service's catalog entry and its scorecard (below). It works for any repository in the account, so it also says what a repository is missing to be a service. |
 | **Create a service** (`/create`) | A form per style, built from `templates.json`: a name and every template option with its allowed values. It creates the service with the same code as `factory new`, including its `catalog-info.yaml`, and either downloads it as a zip or, for a signed-in user, creates a GitHub repository with the service as its first commit. |
-| **Register a template** (`/templates/register`) | Checks a template package from nuget.org, reports what it is missing, and opens a pull request that adds it to `templates.json` (below). |
+| **Register a template** (`/templates/register`) | Checks a template package from nuget.org, reports what it is missing, asks for the configuration values its services need, and opens a pull request that adds it to `templates.json` (below). |
+| **Settings** (`/services/{repository}/settings`) | The configuration values a service gets from its template, and its own values that replace them. |
+| **Database** (`/setup`) | Sets up the configuration database. Every other page leads here until that is done. |
+
+## The configuration database
+
+The first time the portal starts, it asks for a SQL Server connection string. The database does not have to exist:
+
+1. Enter the connection string, with the name the new database should get, for example
+   `Server=sql.example.com;Database=SoftwareFactory;User ID=factory;Password=...;Encrypt=True`. Put a password that
+   contains `;` or `=` in quotes. The login has to exist on the server already.
+2. The portal writes two scripts for it. `1-create-database.sql` creates the database, and `2-create-schema.sql` creates
+   its tables (DDL) and first rows (DML): the schema version, and a row for each registered template. Run them in SSMS or
+   with `sqlcmd`, as a login that may create databases. The portal never runs them, so its own login needs no such right:
+   the second script gives an existing SQL Server login read and write access to the `factory` schema only.
+3. Select **I have run both, check the database**. The portal opens once it finds the tables.
+
+| Table (`factory` schema) | Holds |
+| --- | --- |
+| `Template` | The templates, by their key in `templates.json` |
+| `TemplateSetting` | The values that a template's services share |
+| `Service` | The services that have values of their own, by repository |
+| `ServiceSetting` | Those values; each replaces the template's value with the same name |
+| `SchemaVersion` | The versions of the second script that ran |
+
+`templates.json` still decides which templates there are. The CLI, the MCP server and CI do not use the database, and
+**nothing copies the values into a service yet**: they are kept here, and a service still gets its configuration from its
+own `appsettings.json`, environment variables or `DEPLOY_ENV_FILE`.
+
+**Secrets.** A value marked as a secret is encrypted with ASP.NET Core Data Protection before it is saved, and no page
+shows it again. Connection strings, and names with words such as password, token or secret, are marked from the start.
+The connection string from the setup page is kept the same way, in `~/.factory/portal/database.json`. In the container,
+that file and the keys are in the `/home/app` volume: **without that volume, the connection string and every secret have
+to be entered again**, so back it up together with the database.
+
+**From a container**, `localhost` is the container itself: for SQL Server on the Docker host, use
+`Server=host.docker.internal,1433` and turn on TCP/IP for the instance. Windows sign-in does not work there; use a SQL
+Server login.
+
+To set the connection string in a deployment instead, use `Portal:Database:ConnectionString`. It wins over the setup
+page, which then only gives the scripts.
 
 ## Register a template
 
@@ -32,7 +72,13 @@ For a signed-in user, the portal also creates a service with every option given,
 building runs the package's MSBuild code, which could reach the portal's GitHub tokens. A template with post-actions
 such as a restore is not tried in the portal for the same reason. The pull request's CI does both.
 
-**Open pull request** adds the entry to `src/Factory.Core/templates.json` on a branch of `Portal:FactoryRepository`, as
+**Settings for services** lists what the template's `appsettings.json` files configure with its default options, without
+logging and the Aspire AppHost. A setting whose value is empty or a placeholder, such as `Password=<password>`, is
+marked as required. Enter the values the template's services share, leave out the ones each service has to set itself,
+and add names of your own in the empty lines. For a template that is registered already, check its package again to enter
+or change them.
+
+**Save and open pull request** saves the settings in the database, then adds the entry to `src/Factory.Core/templates.json` on a branch of `Portal:FactoryRepository`, as
 the signed-in user. Its CI runs `eng/verify-templates.ps1`, which builds and tests a service for each case whose options
 the template has. Merge it to use the template.
 
@@ -192,6 +238,8 @@ of failing, so there is nothing to delete by hand. A repository with anything el
 | `Portal:GitHub:ClientSecret` | `Portal__GitHub__ClientSecret` | none | The OAuth app's client secret |
 | `Portal:AllowedLogins` | `Portal__AllowedLogins__0`, `__1`, ... | `Vercuski` (in `appsettings.json`) | The GitHub logins allowed in when sign-in is on |
 | `Portal:FactoryRepository` | `Portal__FactoryRepository` | `Vercuski/SoftwareFactory` | The repository whose workflows and tags the scorecard compares with |
+| `Portal:Database:ConnectionString` | `Portal__Database__ConnectionString` | none | The configuration database; empty asks for it on the setup page |
+| `Portal:Database:Folder` | `Portal__Database__Folder` | `~/.factory/portal` | Where the setup page keeps the connection string, encrypted |
 | `Portal:LiveTemplates` | `Portal__LiveTemplates` | `true` | Read the templates from the factory repository; `false` uses the copy built into the portal, for example to try a local change to `templates.json` |
 | `Portal:CacheMinutes` | `Portal__CacheMinutes` | `10` | How long GitHub's answers are kept; each page has a **Read again** link |
 

@@ -1,0 +1,54 @@
+@* The fields of a settings form, for a template and for a service. SettingInput.Read reads them back. *@
+<input type="hidden" name="@SettingInput.CountField" value="@(Lines.Count + ExtraLines)" />
+<table class="table align-middle">
+    <thead><tr><th scope="col" style="width: 34%">Setting</th><th scope="col">Value</th><th scope="col" style="width: 6rem">Secret</th></tr></thead>
+    <tbody>
+        @for (int i = 0; i < Lines.Count + ExtraLines; i++)
+        {
+            int line = i;
+            SettingLine? setting = line < Lines.Count ? Lines[line] : null;
+            string id = SettingInput.Field(line, "value");
+            bool savedSecret = setting is { IsSecret: true, IsSaved: true };
+            <tr>
+                <td>
+                    @if (setting is { IsKnown: true })
+                    {
+                        <input type="hidden" name="@SettingInput.Field(line, "name")" value="@setting.Name" />
+                        <label for="@id"><code>@setting.Name</code></label>
+                        @if (setting.IsRequired)
+                        {
+                            <span class="badge @(setting.IsMissing ? "text-bg-warning" : "text-bg-light") ms-1">Required</span>
+                        }
+                    }
+                    else
+                    {
+                        <input name="@SettingInput.Field(line, "name")" class="form-control form-control-sm font-monospace" maxlength="@AppSettings.MaxNameLength" value="@setting?.Name" placeholder="Section:Name" aria-label="Name of another setting" />
+                    }
+                </td>
+                <td>
+                    <input id="@id" name="@id" class="form-control form-control-sm font-monospace" autocomplete="off" spellcheck="false" value="@setting?.Value"
+                           placeholder="@(savedSecret ? "Saved. Leave empty to keep it." : setting?.Hint)" aria-label="@(setting is { IsKnown: true } ? null : "Value of another setting")" />
+                    @if (savedSecret)
+                    {
+                        <div class="form-check form-text mb-0">
+                            <input id="@SettingInput.Field(line, "clear")" name="@SettingInput.Field(line, "clear")" type="checkbox" value="true" class="form-check-input" />
+                            <label for="@SettingInput.Field(line, "clear")" class="form-check-label">Remove the saved value</label>
+                        </div>
+                    }
+                </td>
+                <td>
+                    <input name="@SettingInput.Field(line, "secret")" type="checkbox" value="true" class="form-check-input" checked="@(setting?.IsSecret == true)" aria-label="@($"{setting?.Name ?? "Another setting"} is a secret")" />
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+<p class="form-text">Secrets are encrypted before they are saved, and are not shown again. To remove a setting you added, empty its name and value.</p>
+
+@code {
+    private const int ExtraLines = 2;
+
+    /// <summary>Gets or sets the settings.</summary>
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<SettingLine> Lines { get; set; }
+}

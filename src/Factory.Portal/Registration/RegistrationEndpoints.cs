@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using Factory.Core.Registration;
 using Factory.Portal.Auth;
+using Factory.Portal.Database;
 using Factory.Portal.GitHub;
 using Microsoft.AspNetCore.Mvc;
 
@@ -83,8 +84,9 @@ public static class RegistrationEndpoints
     }
 
     /// <summary>
-    /// Maps <c>POST /templates/inspect</c>, which checks a package and goes to its report, and
-    /// <c>POST /templates/propose</c>, which opens the pull request and needs a signed-in user.
+    /// Maps <c>POST /templates/inspect</c>, which checks a package and goes to its report,
+    /// <c>POST /templates/configure</c>, which saves its settings in the database, and <c>POST /templates/propose</c>,
+    /// which does that and opens the pull request, and needs a signed-in user.
     /// </summary>
     /// <param name="endpoints">The app.</param>
     /// <param name="options">The portal settings, as configured at startup.</param>
@@ -92,6 +94,7 @@ public static class RegistrationEndpoints
     public static IEndpointRouteBuilder MapTemplateRegistration(this IEndpointRouteBuilder endpoints, PortalOptions options)
     {
         endpoints.MapPost("/templates/inspect", InspectAsync).DisableRequestTimeout();
+        endpoints.MapPost("/templates/configure", ConfigureAsync);
         IEndpointConventionBuilder propose = endpoints.MapPost("/templates/propose", ProposeAsync).DisableRequestTimeout();
         if (options.SignInConfigured)
         {
@@ -124,8 +127,40 @@ public static class RegistrationEndpoints
         }
     }
 
+    private static async Task<IResult> ConfigureAsync(
+        [FromForm] IFormCollection form, RegistrationReports reports, SettingsStore settings, GitHubAccess access, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(form[ReportField].ToString(), out Guid id) || reports.Find(id, access.Login) is not { } registration)
+        {
+            return Results.LocalRedirect($"{Page}?error={Uri.EscapeDataString("That report has expired. Check the package again.")}");
+        }
+
+        return await SaveSettingsAsync(form, registration, settings, access, cancellationToken).ConfigureAwait(false) is { } problem
+            ? Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString(problem)}")
+            : Results.LocalRedirect($"{Page}/{id}?saved=true");
+    }
+
+    private static async Task<string?> SaveSettingsAsync(
+        IFormCollection form, TemplateRegistration registration, SettingsStore settings, GitHubAccess access, CancellationToken cancellationToken)
+    {
+        if (!registration.CanRegister)
+        {
+            return "The report has required changes, so this template cannot be registered yet.";
+        }
+
+        try
+        {
+            await settings.SaveTemplateAsync(registration.Style!, registration.Inspection.Settings, SettingInput.Read(form), access.Login, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (exception is SettingsException or DatabaseUnavailableException)
+        {
+            return $"The settings were not saved. {exception.Message}";
+        }
+    }
+
     private static async Task<IResult> ProposeAsync(
-        [FromForm] IFormCollection form, TemplateRegistrar registrar, RegistrationReports reports, GitHubAccess access, CancellationToken cancellationToken)
+        [FromForm] IFormCollection form, TemplateRegistrar registrar, RegistrationReports reports, SettingsStore settings, GitHubAccess access, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(form[ReportField].ToString(), out Guid id) || reports.Find(id, access.Login) is not { } registration)
         {
@@ -137,10 +172,16 @@ public static class RegistrationEndpoints
             return Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString("Opening a pull request needs GitHub sign-in, which is not set up. See docs/portal.md.")}");
         }
 
+        // First, because saving again does no harm when the pull request fails, and a second pull request would.
+        if (await SaveSettingsAsync(form, registration, settings, access, cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            return Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString(problem)}");
+        }
+
         try
         {
             GitHubPullRequest opened = await registrar.ProposeAsync(registration, cancellationToken).ConfigureAwait(false);
-            return Results.LocalRedirect($"{Page}/{id}?opened={opened.Number}");
+            return Results.LocalRedirect($"{Page}/{id}?opened={opened.Number}&saved=true");
         }
         catch (RegistrationException exception)
         {

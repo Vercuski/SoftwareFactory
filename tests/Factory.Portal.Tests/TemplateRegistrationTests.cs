@@ -28,7 +28,7 @@ internal sealed class TemplateRegistrationTests
 
     private static readonly TemplateRequest Hexagonal = new("Hexagonal", "Ports and adapters.", Address, "");
 
-    private static FakeGitHub Gallery(byte[] package) => new FakeGitHub()
+    internal static FakeGitHub Gallery(byte[] package) => new FakeGitHub()
         .Json("/v3/registration5-gz-semver2/acme.hexagonal/index.json", """{"items":[{"@id":"x","items":[{"catalogEntry":{"id":"Acme.Hexagonal","version":"1.2.0","listed":true}}]}]}""")
         .Route("/v3-flatcontainer/acme.hexagonal/1.2.0/acme.hexagonal.1.2.0.nupkg", () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(package) });
 

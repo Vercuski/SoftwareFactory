@@ -4,6 +4,7 @@ using Factory.Portal.Auth;
 using Factory.Portal.Catalog;
 using Factory.Portal.Components;
 using Factory.Portal.Creation;
+using Factory.Portal.Database;
 using Factory.Portal.GitHub;
 using Factory.Portal.Registration;
 using Microsoft.Extensions.Options;
@@ -51,6 +52,7 @@ builder.Services.AddScoped<ServiceCatalog>();
 builder.Services.AddSingleton(services => new ServiceGenerator(
     () => services.GetRequiredService<CurrentStyles>().Catalog, services.GetRequiredService<ILogger<ServiceGenerator>>()));
 builder.Services.AddScoped<RepositoryPublisher>();
+builder.Services.AddConfigurationDatabase();
 builder.Services.AddTemplateRegistration();
 
 builder.Services.AddRazorComponents();
@@ -68,11 +70,13 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+app.UseDatabaseSetup();
 app.UseCurrentStyles();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapPortalSignIn(startupOptions);
+app.MapDatabaseSetup(startupOptions);
 app.MapServiceGeneration();
 app.MapRepositoryCreation(startupOptions);
 app.MapTemplateRegistration(startupOptions);

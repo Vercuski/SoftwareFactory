@@ -23,6 +23,13 @@ public enum FindingLevel
 /// <param name="Fix">What to change in the template, or null when nothing needs to change.</param>
 public sealed record TemplateFinding(FindingLevel Level, string Check, string Detail, string? Fix = null);
 
+/// <summary>A configuration value that a template's services read, found in its <c>appsettings.json</c>.</summary>
+/// <param name="Name">The .NET configuration key, such as <c>ConnectionStrings:Database</c>.</param>
+/// <param name="Default">The value in the template, or null when that is empty, a placeholder, or has the service's name in it.</param>
+/// <param name="Required">Whether a service does not work until someone sets it, because the template has only a placeholder.</param>
+/// <param name="Secret">Whether it probably holds a credential, going by its name.</param>
+public sealed record TemplateSetting(string Name, string? Default, bool Required, bool Secret);
+
 /// <summary>What the factory reads from a template package.</summary>
 /// <param name="PackageId">The package ID, as the package spells it.</param>
 /// <param name="Version">The package version.</param>
@@ -42,6 +49,9 @@ public sealed record TemplateInspection(
     bool GeneratesWithoutActions,
     IReadOnlyList<TemplateFinding> Findings)
 {
+    /// <summary>Gets the configuration values that services read, with the template's default options.</summary>
+    public IReadOnlyList<TemplateSetting> Settings { get; init; } = [];
+
     /// <summary>Gets whether nothing blocks the registration.</summary>
     public bool Usable => ShortName is not null && Findings.All(finding => finding.Level != FindingLevel.Required);
 }

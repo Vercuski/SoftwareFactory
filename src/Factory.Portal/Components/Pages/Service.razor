@@ -44,6 +44,8 @@ else
         }
     </dl>
 
+    <p><a class="btn btn-outline-primary btn-sm" href="services/@Uri.EscapeDataString(facts.Repository.Name)/settings">Settings</a></p>
+
     <h2 class="h4 mt-4">Scorecard</h2>
     <p class="text-muted">
         @details.Checks.Count(check => check.Status == CheckStatus.Pass) of @details.Checks.Count checks pass.
