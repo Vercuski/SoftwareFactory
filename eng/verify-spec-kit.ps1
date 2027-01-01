@@ -31,6 +31,8 @@
     Exit codes: 0 everything passed, 1 something failed.
 .PARAMETER Style
     The style keys to verify. Default: all of them.
+.PARAMETER Catalog
+    The templates to use: a portal's catalog address or a JSON file. Default: tests/Shared/sample-styles.json.
 .PARAMETER TemplateSource
     Installs a style's template from a folder instead of its pinned package, as style=folder.
 .PARAMETER Version
@@ -40,7 +42,7 @@
     The Python 3 with PyYAML that composes the templates. Default: python3, or python where python3 is missing.
 #>
 [CmdletBinding()]
-param([string[]] $Style, [string[]] $TemplateSource, [string] $Version, [string] $Python)
+param([string[]] $Style, [string] $Catalog, [string[]] $TemplateSource, [string] $Version, [string] $Python)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -161,8 +163,9 @@ function Test-SpecKitFiles([string] $Service, [hashtable] $Before, [string] $Pre
     $script:note = "$(@($after.Keys | Where-Object { $_.StartsWith('.specify/') }).Count) Spec Kit files; skills [$($named -join ' ')]"
 }
 
-$catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
-$styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
+if (-not $Catalog) { $Catalog = Join-Path $root 'tests' 'Shared' 'sample-styles.json' }
+$registered = if ($Catalog -match '^https?://') { Invoke-RestMethod $Catalog } else { Get-Content $Catalog -Raw | ConvertFrom-Json }
+$styles = @($registered.styles | Where-Object { -not $Style -or $_.key -in $Style })
 if ($Style -and $styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
 
 $without = @($styles | Where-Object {

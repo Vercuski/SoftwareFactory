@@ -41,8 +41,9 @@ For Claude Code, VS Code, Cursor and other clients, an `.mcp.json` such as:
 }
 ```
 
-The server reads the factory repository's current styles from GitHub when it starts, and uses the ones built into it when
-it cannot. Set `FACTORY_CATALOG` to `embedded` to always use those, or to another https address or a file.
+The styles are the templates registered in the factory's portal. The server reads them once, when it starts, from
+`http://localhost:5000/templates/catalog.json`. Set `FACTORY_CATALOG` to another portal's https address with that path,
+or to a file with the same JSON. When it cannot read them, `list_styles` says why; the other tools still work.
 
 `new_service` downloads the pinned template pack from nuget.org on first use, into `~/.factory/templates` (or
 `FACTORY_HOME`). It needs the .NET 11 SDK. Like `factory new`, it also writes the service's `catalog-info.yaml` for the

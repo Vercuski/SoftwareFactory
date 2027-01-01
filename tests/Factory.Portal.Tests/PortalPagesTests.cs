@@ -39,7 +39,6 @@ internal sealed class PortalPagesTests
             .File("acme/orders", "catalog-info.yaml", OrdersCatalogInfo)
             .File("acme/orders", "AGENTS.md", "# Agents")
             .File("acme/orders", ".trivyignore", "CVE-2026-1 exp:2020-01-01\n")
-            .File("Vercuski/SoftwareFactory", "src/Factory.Core/templates.json", SampleStyles.Catalog.ToJson())
             .Json("/repos/Vercuski/SoftwareFactory/tags?per_page=100", """[{"name":"v1.2.1"},{"name":"v1.2.0"}]""")
             .Json("/user/repos?affiliation=owner,organization_member&per_page=100", $"[{FakeGitHub.Repository("orders")},{FakeGitHub.Repository("notes")}]");
 
@@ -60,7 +59,7 @@ internal sealed class PortalPagesTests
             builder.ConfigureServices(services =>
             {
                 services.AddHttpClient<GitHubClient>().ConfigurePrimaryHttpMessageHandler(() => github);
-                services.AddSingleton<IConfigurationDatabase>(new FakeDatabase());
+                services.AddSingleton<IConfigurationDatabase>(FakeDatabase.WithSamples());
             });
         });
 

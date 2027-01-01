@@ -1,6 +1,5 @@
 using System.Net.Mime;
 using System.Text;
-using Factory.Core;
 using Factory.Portal.Auth;
 using Factory.Portal.Catalog;
 using Factory.Portal.GitHub;
@@ -75,8 +74,8 @@ public static class SetupEndpoints
         });
         setup.MapGet("/1-create-database.sql", (DatabaseSetup database) =>
             Script(database, "1-create-database.sql", DatabaseScripts.CreateDatabase));
-        setup.MapGet("/2-create-schema.sql", (DatabaseSetup database, StyleCatalog styles) =>
-            Script(database, "2-create-schema.sql", connection => DatabaseScripts.CreateSchema(connection, styles)));
+        setup.MapGet("/2-create-schema.sql", (DatabaseSetup database) =>
+            Script(database, "2-create-schema.sql", DatabaseScripts.CreateSchema));
         IEndpointConventionBuilder save = endpoints.MapPost("/services/{name}/settings", SaveServiceAsync);
         if (options.SignInConfigured)
         {

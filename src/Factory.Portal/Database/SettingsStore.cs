@@ -88,7 +88,14 @@ public sealed class SettingsStore(DatabaseSetup setup, IConfigurationDatabase da
             .. saved.Values.Select(stored => Line(stored, stored.IsRequired, known: false))];
     }
 
-    /// <summary>Saves a template's settings.</summary>
+    /// <summary>Removes a template and its settings.</summary>
+    /// <param name="styleKey">The template's key.</param>
+    /// <param name="cancellationToken">A token that stops the write.</param>
+    /// <returns>A task that completes when it is removed.</returns>
+    /// <exception cref="DatabaseUnavailableException">The database cannot be written.</exception>
+    public Task RemoveTemplateAsync(string styleKey, CancellationToken cancellationToken) => database.RemoveTemplateAsync(Connection, styleKey, cancellationToken);
+
+    /// <summary>Registers a template, or changes it, with its settings.</summary>
     /// <param name="style">The template.</param>
     /// <param name="found">The settings found in the package.</param>
     /// <param name="input">The form.</param>

@@ -16,7 +16,7 @@ agent about them up front and gives it the same check a person runs, in a form i
 
 | Tool | Annotations | What it does |
 | --- | --- | --- |
-| `list_styles` | read-only | The styles in `templates.json` and the template version each is pinned to |
+| `list_styles` | read-only | The templates registered in the portal and the template version each is pinned to |
 | `describe_style` | read-only | A style's options, allowed values and defaults |
 | `new_service` | not read-only, open world | `dotnet new` from the pinned template, in an empty or new folder in the workspace |
 | `verify_service` | idempotent, open world | `dotnet build --no-incremental`, then `dotnet test --no-build`; parsed into structured results |
@@ -28,11 +28,10 @@ errors with the allowed values in the message.
 
 ### How it reuses the CLI
 
-The catalog (`templates.json`), the template hive and `dotnet new` invocation moved from `Factory.Cli` into a
-library, `src/Factory.Core`, that both the CLI and the server reference. The server does not shell out to the
-`factory` command. Both read the factory repository's current `templates.json` when they start, so a newly registered
-template needs no release of either, and fall back to the copy built into them; `FACTORY_CATALOG` can name another
-https address or file, or `embedded` for the built-in copy. `verify_service` runs the .NET CLI, as a person would.
+The catalog, the template hive and `dotnet new` invocation moved from `Factory.Cli` into a library, `src/Factory.Core`,
+that both the CLI and the server reference. The server does not shell out to the `factory` command. Both read the
+registered templates from the portal when they start, so a newly registered template needs no release of either;
+`FACTORY_CATALOG` can name another portal's address or a file. `verify_service` runs the .NET CLI, as a person would.
 
 `explain_rule` loads the rule descriptors from the analyzer, code fix and generator assemblies themselves, so a
 renamed or added rule shows up without editing the server. The fix advice per rule (`RuleGuidance.cs`) is the one

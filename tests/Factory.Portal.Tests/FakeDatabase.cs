@@ -1,5 +1,6 @@
 using Factory.Core;
 using Factory.Portal.Database;
+using Factory.Tests;
 
 namespace Factory.Portal.Tests;
 
@@ -7,6 +8,8 @@ namespace Factory.Portal.Tests;
 internal sealed class FakeDatabase : IConfigurationDatabase
 {
     public const string ConnectionString = "Server=sql.test;Database=FactoryTests;User ID=portal;Password=p4ss";
+
+    public List<Style> Styles { get; } = [];
 
     public Dictionary<string, IReadOnlyList<StoredSetting>> Templates { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -21,6 +24,19 @@ internal sealed class FakeDatabase : IConfigurationDatabase
     {
         Checks++;
         return Task.FromResult(new DatabaseCheck(Problem is null, Problem));
+    }
+
+    public async Task<IReadOnlyList<Style>> ReadStylesAsync(DatabaseConnection connection, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return [.. Usable(Styles)];
+    }
+
+    public async Task RemoveTemplateAsync(DatabaseConnection connection, string styleKey, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        Usable(Styles).RemoveAll(style => style.Key == styleKey);
+        Templates.Remove(styleKey);
     }
 
     public async Task<IReadOnlyList<StoredSetting>> ReadTemplateAsync(DatabaseConnection connection, string styleKey, CancellationToken cancellationToken)
@@ -39,12 +55,29 @@ internal sealed class FakeDatabase : IConfigurationDatabase
     {
         await Task.Yield();
         Usable(Templates)[style.Key] = settings;
+        int index = Styles.FindIndex(registered => registered.Key == style.Key);
+        if (index < 0)
+        {
+            Styles.Add(style);
+        }
+        else
+        {
+            Styles[index] = style;
+        }
     }
 
     public async Task SaveServiceAsync(DatabaseConnection connection, string repository, string? styleKey, IReadOnlyList<StoredSetting> settings, string? login, CancellationToken cancellationToken)
     {
         await Task.Yield();
         Usable(Services)[repository] = settings;
+    }
+
+    /// <summary>Returns a database where the sample templates are registered.</summary>
+    public static FakeDatabase WithSamples()
+    {
+        FakeDatabase database = new();
+        database.Styles.AddRange(SampleStyles.Catalog.Styles);
+        return database;
     }
 
     private T Usable<T>(T value) => Problem is null ? value : throw new DatabaseUnavailableException(Problem);

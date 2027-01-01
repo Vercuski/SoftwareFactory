@@ -8,14 +8,15 @@ if (args is ["new" or "styles", ..])
     LoadedCatalog loaded = await LiveStyleCatalog.LoadAsync();
     if (loaded.Problem is not null)
     {
-        Console.Error.WriteLine($"warning: {loaded.Problem}");
+        Console.Error.WriteLine($"error: {loaded.Problem}");
+        return 1;
     }
 
     catalog = loaded.Catalog;
 }
 else
 {
-    catalog = StyleCatalog.Load();
+    catalog = StyleCatalog.Empty;
 }
 
 switch (CommandLine.Parse(args, catalog))

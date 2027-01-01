@@ -33,7 +33,7 @@ internal sealed class SettingsTests
     [SetUp]
     public void SetUp()
     {
-        database = new FakeDatabase();
+        database = FakeDatabase.WithSamples();
         github = PortalPagesTests.Acme();
         gallery = TemplateRegistrationTests.Gallery(TemplatePackage.Pack(
             ("content/Hexagonal.Api/appsettings.json", AppSettingsJson), ("content/Hexagonal.AppHost/appsettings.json", "{ \"OnlyLocal\": 1 }")));
@@ -94,16 +94,16 @@ internal sealed class SettingsTests
     {
         (_, string report) = await InspectAsync();
         string id = report.Split('/')[^1];
-        (string saved, _) = await PostAsync(report, "/templates/configure",
+        (string saved, _) = await PostAsync(report, "/templates/save",
             [("report", id), .. Lines(("ConnectionStrings:Database", "Password=hunter2", true), ("Messaging:Provider", "RabbitMQ", false), ("Extra__Key", "x", false), ("", "", false))]);
         IReadOnlyList<StoredSetting> first = database.Templates["hexagonal"];
-        await PostAsync(report, "/templates/configure", [("report", id), .. Lines(("ConnectionStrings:Database", "", false), ("Messaging:Provider", "", false))]);
+        await PostAsync(report, "/templates/save", [("report", id), .. Lines(("ConnectionStrings:Database", "", false), ("Messaging:Provider", "", false))]);
         IReadOnlyList<StoredSetting> second = database.Templates["hexagonal"];
-        await PostAsync(report, "/templates/configure", [("report", id), ("setting-0-clear", "true"), .. Lines(("ConnectionStrings:Database", "", true))]);
+        await PostAsync(report, "/templates/save", [("report", id), ("setting-0-clear", "true"), .. Lines(("ConnectionStrings:Database", "", true))]);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(saved, Does.Contain("settings are saved").And.Contain("Saved. Leave empty to keep it.").And.Not.Contain("hunter2"));
+            Assert.That(saved, Does.Contain("is registered, with its settings").And.Contain("Saved. Leave empty to keep it.").And.Not.Contain("hunter2"));
             Assert.That(first.Select(setting => (setting.Name, setting.IsSecret, setting.IsRequired)), Is.EqualTo(new[]
             {
                 ("ConnectionStrings:Database", true, true), ("Messaging:Provider", false, false), ("Extra:Key", false, false),
@@ -123,7 +123,7 @@ internal sealed class SettingsTests
     {
         (_, string report) = await InspectAsync();
 
-        (string page, _) = await PostAsync(report, "/templates/configure", [("report", report.Split('/')[^1]), .. Lines(("Messaging:Provider", "a", false), (name, value, false))]);
+        (string page, _) = await PostAsync(report, "/templates/save", [("report", report.Split('/')[^1]), .. Lines(("Messaging:Provider", "a", false), (name, value, false))]);
 
         Assert.That(page, Does.Contain(reason).And.Not.Contain("hunter2"));
         Assert.That(database.Templates, Is.Empty);

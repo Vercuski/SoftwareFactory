@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Factory.Core;
 using Factory.Portal.Database;
-using Factory.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +21,8 @@ internal sealed class DatabaseSetupTests
     public void SetUp()
     {
         folder = Directory.CreateTempSubdirectory("portal-setup-").FullName;
-        database = new FakeDatabase { Problem = "The database is not there." };
+        database = FakeDatabase.WithSamples();
+        database.Problem = "The database is not there.";
         github = PortalPagesTests.Acme();
     }
 
@@ -84,7 +83,7 @@ internal sealed class DatabaseSetupTests
             {
                 Assert.That(scripts, Does.Contain("CREATE DATABASE [Fac]]tory's];").And.Contain("DB_ID(N'Fac]tory''s')").And.Contain("CREATE TABLE factory.TemplateSetting"));
                 Assert.That(scripts, Does.Not.Contain("s3cret-pw").And.Not.Contain("The database is not there."));
-                Assert.That(file, Does.Contain("USE [Fac]]tory's];").And.Contain("N'vsca'").And.Not.Contain("s3cret-pw"));
+                Assert.That(file, Does.Contain("USE [Fac]]tory's];").And.Contain("CREATE TABLE factory.Service").And.Not.Contain("s3cret-pw"));
                 Assert.That(tooEarly, Does.Contain("The database is not there.").And.Contain("I have run both"));
                 Assert.That(done, Does.Contain("The factory uses").And.Not.Contain("I have run both"));
                 Assert.That(await client.GetStringAsync(new Uri("/", UriKind.Relative)), Does.Contain("Acme.Orders"));

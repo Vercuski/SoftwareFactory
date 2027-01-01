@@ -4,14 +4,19 @@
 @inject GitHubAccess Access
 @inject RegistrationReports Reports
 @inject SettingsStore Settings
-@inject Microsoft.Extensions.Options.IOptions<PortalOptions> Options
+@inject CurrentStyles Current
 
 <PageTitle>Register a template · Software Factory</PageTitle>
 
 <h1>Register a template</h1>
 <p>Add a <code>dotnet new</code> template from nuget.org to the styles services can be created in. The portal checks
-the package and reports what is missing, then asks for the configuration values its services need, saves them in the
-database, and opens a pull request that adds the template to the factory. It can be used once that is merged.</p>
+the package and reports what is missing, asks for the configuration values its services need, and saves the
+template and its values in the database. It can be used at once.</p>
+
+@if (Current.Problem is { } unread)
+{
+    <div class="alert alert-warning" role="alert">@unread</div>
+}
 
 @if (Error is not null)
 {
@@ -22,16 +27,46 @@ else if (Id is not null && report is null)
     <div class="alert alert-warning" role="alert">That report has expired. Check the package again.</div>
 }
 
-@if (Saved && Error is null)
+@if (Saved && Error is null && report?.Style is { } registered)
 {
-    <div class="alert alert-success" role="status">The template's settings are saved in the configuration database.</div>
+    <div class="alert alert-success" role="status"><code>@registered.Key</code> is registered, with its settings. <a href="create/@registered.Key">Create a service</a> from it.</div>
 }
-@if (Opened is { } number)
+
+@if (Id is null)
 {
-    <div class="alert alert-success" role="status">
-        <a href="https://github.com/@Options.Value.FactoryRepository/pull/@number">Pull request #@number</a> is open.
-        Its CI builds and tests the template. Merge it to use the template here; <b>Read again</b> on the services page picks it up at once.
-    </div>
+    <h2 class="h4">Registered templates</h2>
+    @if (Styles.Styles.Count == 0)
+    {
+        <p class="text-muted">None is registered yet.</p>
+    }
+    else
+    {
+        <table class="table align-middle col-lg-8">
+            <thead><tr><th scope="col">Key</th><th scope="col">Name</th><th scope="col">Package</th><th scope="col"></th></tr></thead>
+            <tbody>
+                @foreach (Style style in Styles.Styles)
+                {
+                    <tr>
+                        <td><code>@style.Key</code></td>
+                        <td>@style.Name</td>
+                        <td>@style.PackageId @style.Version</td>
+                        <td class="text-end">
+                            <details>
+                                <summary>Remove</summary>
+                                <form method="post" action="templates/remove">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="@RegistrationEndpoints.KeyField" value="@style.Key" />
+                                    <p class="form-text">Its saved settings are deleted too. Services created from it stay as they are.</p>
+                                    <button type="submit" class="btn btn-sm btn-danger">Remove @style.Key</button>
+                                </form>
+                            </details>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    <h2 class="h4 mt-4">Add or update one</h2>
 }
 
 <form method="post" action="templates/inspect" class="col-lg-8 mb-4">
@@ -58,7 +93,7 @@ else if (Id is not null && report is null)
             What <code>factory new --style</code> and each service's <code>catalog-info.yaml</code> call it. Left empty, a registered package keeps its key,
             and a new one gets the template's short name. @(Styles.Styles.Count == 0 ? "None is registered yet." : "Registered:") @foreach (Style style in Styles.Styles)
             {
-                <code class="me-2">@style.Key</code>
+                <code class="ms-1 me-1">@style.Key</code>
             }
         </div>
     </div>
@@ -74,7 +109,7 @@ else if (Id is not null && report is null)
     }
     else if (!report.Changes)
     {
-        <div class="alert alert-info" role="note">This version is already registered as <code>@report.Style!.Key</code> with these details, so there is nothing to change.</div>
+        <div class="alert alert-info" role="note">This version is already registered as <code>@report.Style!.Key</code> with these details. You can still change its settings below.</div>
     }
     else
     {
@@ -109,7 +144,6 @@ else if (Id is not null && report is null)
 
     @if (report.CanRegister)
     {
-        bool propose = report.Changes && Opened is null;
         <h2 class="h4 mt-4">Settings for services</h2>
         @if (settingsError is not null)
         {
@@ -122,32 +156,12 @@ else if (Id is not null && report is null)
                 They come from the template's <code>appsettings.json</code> with its default options. Leave one empty when every service
                 needs a different value, such as its own database; values with the service's name in them start empty for that reason.
             </p>
-            <form method="post" action="templates/configure">
+            <form method="post" action="templates/save">
                 <AntiforgeryToken />
                 <input type="hidden" name="@RegistrationEndpoints.ReportField" value="@Id" />
                 <SettingsFields Lines="settings" />
-                @if (propose)
-                {
-                    <details class="mb-3">
-                        <summary>The entry in <code>templates.json</code></summary>
-                        <pre class="border rounded p-3 mt-2">@StyleCatalog.StyleJson(report.Style!)</pre>
-                    </details>
-                }
-                @if (propose && Access.Login is { } login)
-                {
-                    <button type="submit" class="btn btn-primary" formaction="templates/propose">Save and open pull request</button>
-                    <button type="submit" class="btn btn-outline-primary ms-2">Save settings only</button>
-                    <span class="form-text ms-2">Opens it in @Options.Value.FactoryRepository as @login. The settings are not in it.</span>
-                }
-                else
-                {
-                    <button type="submit" class="btn btn-primary">Save settings</button>
-                }
+                <button type="submit" class="btn btn-primary">@(report.Replaces is null ? "Register the template" : "Save changes")</button>
             </form>
-            @if (propose && Access.Login is null)
-            {
-                <div class="alert alert-secondary mt-3" role="note">Opening the pull request from here needs GitHub sign-in, which is not set up. You can add the entry above to templates.json by hand.</div>
-            }
         }
     }
 }
@@ -181,11 +195,7 @@ else if (Id is not null && report is null)
     [SupplyParameterFromQuery(Name = "error")]
     public string? Error { get; set; }
 
-    /// <summary>Gets or sets the number of the pull request that was opened.</summary>
-    [SupplyParameterFromQuery(Name = "opened")]
-    public int? Opened { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether the settings were just saved.</summary>
+    /// <summary>Gets or sets a value indicating whether the template was just saved.</summary>
     [SupplyParameterFromQuery(Name = "saved")]
     public bool Saved { get; set; }
 
