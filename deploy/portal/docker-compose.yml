@@ -23,11 +23,17 @@ services:
       Portal__GitHub__ClientId: ${PORTAL_GITHUB_CLIENT_ID:-}
       Portal__GitHub__ClientSecret: ${PORTAL_GITHUB_CLIENT_SECRET:-}
       Portal__AllowedLogins__0: ${PORTAL_ALLOWED_LOGIN:-Vercuski}
+      # Optional: the SQL Server connection string of the configuration database. Left empty, the portal asks for it on
+      # its first start. For SQL Server on this host, use Server=host.docker.internal,1433 and a SQL Server login.
+      Portal__Database__ConnectionString: ${PORTAL_DATABASE:-}
+    extra_hosts:
+      # Docker Desktop has this name already; Docker on Linux does not.
+      - "host.docker.internal:host-gateway"
     ports:
       - "${PORTAL_PORT:-8080}:8080"
     volumes:
-      # The installed template packs (~/.factory) and ASP.NET Core's data protection keys, which sign the create
-      # form's antiforgery token, survive a new deployment.
+      # The installed template packs and the database connection (~/.factory), and ASP.NET Core's data protection keys,
+      # survive a new deployment. The keys encrypt the secrets in the database: back this volume up with it.
       - portal-home:/home/app
 
 volumes:

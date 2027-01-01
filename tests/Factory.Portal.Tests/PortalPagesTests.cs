@@ -1,5 +1,6 @@
 using System.Net;
 using Factory.Core;
+using Factory.Portal.Database;
 using Factory.Portal.GitHub;
 using Factory.Tests;
 using Microsoft.AspNetCore.Hosting;
@@ -50,12 +51,17 @@ internal sealed class PortalPagesTests
             builder.UseSetting("Portal:GitHub:Token", string.Empty);
             builder.UseSetting("Portal:GitHub:ClientId", string.Empty);
             builder.UseSetting("Portal:GitHub:ClientSecret", string.Empty);
+            builder.UseSetting("Portal:Database:ConnectionString", FakeDatabase.ConnectionString);
             foreach ((string key, string value) in settings)
             {
                 builder.UseSetting(key, value);
             }
 
-            builder.ConfigureServices(services => services.AddHttpClient<GitHubClient>().ConfigurePrimaryHttpMessageHandler(() => github));
+            builder.ConfigureServices(services =>
+            {
+                services.AddHttpClient<GitHubClient>().ConfigurePrimaryHttpMessageHandler(() => github);
+                services.AddSingleton<IConfigurationDatabase>(new FakeDatabase());
+            });
         });
 
     [SetUp]

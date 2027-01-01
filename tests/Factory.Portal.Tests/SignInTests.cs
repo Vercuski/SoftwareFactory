@@ -39,6 +39,9 @@ internal sealed class SignInTests
     [TestCase("/services/orders")]
     [TestCase("/create/vsca")]
     [TestCase("/templates/register")]
+    [TestCase("/setup")]
+    [TestCase("/setup/2-create-schema.sql")]
+    [TestCase("/services/orders/settings")]
     public async Task Pages_send_a_visitor_to_GitHub_to_sign_in(string path)
     {
         using HttpClient client = Client();
@@ -55,6 +58,10 @@ internal sealed class SignInTests
     [TestCase("/create/repository")]
     [TestCase("/templates/inspect")]
     [TestCase("/templates/propose")]
+    [TestCase("/templates/configure")]
+    [TestCase("/setup/connect")]
+    [TestCase("/setup/check")]
+    [TestCase("/services/orders/settings")]
     public async Task Forms_need_sign_in_too(string path)
     {
         using HttpClient client = Client();

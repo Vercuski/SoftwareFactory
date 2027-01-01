@@ -1,0 +1,104 @@
+@page "/setup"
+@inject DatabaseSetup Database
+@inject StyleCatalog Styles
+
+<PageTitle>Database · Software Factory</PageTitle>
+
+<h1>@(Database.Ready ? "Configuration database" : "Set up the configuration database")</h1>
+<p>The factory keeps the configuration values of its templates and services in a SQL Server database of its own.</p>
+
+@if ((Error ?? Database.Problem) is { } problem)
+{
+    <div class="alert alert-danger" role="alert">@problem</div>
+}
+
+@if (Database.Connection is { } connection && !(Change && !Database.FromSettings))
+{
+    @if (Database.Ready)
+    {
+        <div class="alert alert-success" role="status">The factory uses <b>@connection.Database</b> on <b>@connection.Server</b>.</div>
+    }
+    <dl class="row">
+        <dt class="col-sm-2">Server</dt>
+        <dd class="col-sm-10">@connection.Server</dd>
+        <dt class="col-sm-2">Database</dt>
+        <dd class="col-sm-10">@connection.Database</dd>
+        <dt class="col-sm-2">Login</dt>
+        <dd class="col-sm-10">@(connection.Login ?? "not a SQL Server login")</dd>
+    </dl>
+    @foreach (string warning in connection.Warnings(InContainer))
+    {
+        <div class="alert alert-warning" role="alert">@warning</div>
+    }
+    @if (Database.FromSettings)
+    {
+        <p class="text-muted">The connection string is set in the portal's settings, as <code>Portal:Database:ConnectionString</code>.</p>
+    }
+    else
+    {
+        <p><a href="setup?change=true">Use another connection string</a></p>
+    }
+
+    @if (Database.Ready)
+    {
+        <details>
+            <summary>The SQL that created it</summary>
+            @Scripts(connection)
+        </details>
+    }
+    else
+    {
+        @if (connection.Login is { } login)
+        {
+            <p>The login <code>@login</code> has to exist on the server already: the scripts give it access, but do not create it.</p>
+        }
+        <p>Run these two scripts in order, in SQL Server Management Studio or with <code>sqlcmd</code>. The portal does not run them itself. Both can be run again without harm.</p>
+        @Scripts(connection)
+        <form method="post" action="setup/check" class="my-4">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-primary">I have run both, check the database</button>
+        </form>
+    }
+}
+else
+{
+    <form method="post" action="setup/connect" class="col-lg-8">
+        <AntiforgeryToken />
+        <div class="mb-3">
+            <label for="connection" class="form-label">SQL Server connection string</label>
+            <input id="connection" name="@SetupEndpoints.ConnectionField" type="password" class="form-control font-monospace" required autocomplete="off" />
+            <div class="form-text">
+                For example <code>Server=sql.example.com;Database=SoftwareFactory;User ID=factory;Password=...;Encrypt=True</code>.
+                The database does not have to exist yet: the next step gives you the SQL that creates it, with the name from here.
+                The connection string is kept encrypted on the portal's own disk.
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Continue</button>
+        @if (Database.Connection is not null)
+        {
+            <a class="btn btn-link" href="setup">Cancel</a>
+        }
+    </form>
+}
+
+@code {
+    private static readonly bool InContainer = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true";
+
+    /// <summary>Gets or sets the error to show.</summary>
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to enter another connection string.</summary>
+    [SupplyParameterFromQuery(Name = "change")]
+    public bool Change { get; set; }
+
+    private RenderFragment Scripts(DatabaseConnection connection) =>
+        @<div>
+            <h2 class="h5 mt-4">1. Create the database</h2>
+            <p class="form-text mb-1">Run it as a login that may create databases. Click the script to select it, or <a href="setup/1-create-database.sql" download>download it</a>.</p>
+            <pre class="border rounded p-3 user-select-all">@DatabaseScripts.CreateDatabase(connection)</pre>
+            <h2 class="h5 mt-4">2. Create the tables and their first rows</h2>
+            <p class="form-text mb-1">Run it as an owner of the new database. Click the script to select it, or <a href="setup/2-create-schema.sql" download>download it</a>.</p>
+            <pre class="border rounded p-3 user-select-all" style="max-height: 28rem">@DatabaseScripts.CreateSchema(connection, Styles)</pre>
+        </div>;
+}

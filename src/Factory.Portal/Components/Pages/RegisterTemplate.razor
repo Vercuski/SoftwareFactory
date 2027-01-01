@@ -3,13 +3,15 @@
 @inject StyleCatalog Styles
 @inject GitHubAccess Access
 @inject RegistrationReports Reports
+@inject SettingsStore Settings
 @inject Microsoft.Extensions.Options.IOptions<PortalOptions> Options
 
 <PageTitle>Register a template · Software Factory</PageTitle>
 
 <h1>Register a template</h1>
 <p>Add a <code>dotnet new</code> template from nuget.org to the styles services can be created in. The portal checks
-the package and reports what is missing, then opens a pull request that adds it to the factory. It can be used once that is merged.</p>
+the package and reports what is missing, then asks for the configuration values its services need, saves them in the
+database, and opens a pull request that adds the template to the factory. It can be used once that is merged.</p>
 
 @if (Error is not null)
 {
@@ -20,6 +22,10 @@ else if (Id is not null && report is null)
     <div class="alert alert-warning" role="alert">That report has expired. Check the package again.</div>
 }
 
+@if (Saved && Error is null)
+{
+    <div class="alert alert-success" role="status">The template's settings are saved in the configuration database.</div>
+}
 @if (Opened is { } number)
 {
     <div class="alert alert-success" role="status">
@@ -101,30 +107,55 @@ else if (Id is not null && report is null)
         </tbody>
     </table>
 
-    @if (report.CanRegister && report.Changes && Opened is null)
+    @if (report.CanRegister)
     {
-        <details class="mb-3">
-            <summary>The entry in <code>templates.json</code></summary>
-            <pre class="border rounded p-3 mt-2">@StyleCatalog.StyleJson(report.Style!)</pre>
-        </details>
-        @if (Access.Login is { } login)
+        bool propose = report.Changes && Opened is null;
+        <h2 class="h4 mt-4">Settings for services</h2>
+        @if (settingsError is not null)
         {
-            <form method="post" action="templates/propose">
+            <div class="alert alert-danger" role="alert">@settingsError</div>
+        }
+        else if (settings is not null)
+        {
+            <p>
+                Services created from <code>@report.Style!.Key</code> share these values, and each service can have its own instead.
+                They come from the template's <code>appsettings.json</code> with its default options. Leave one empty when every service
+                needs a different value, such as its own database; values with the service's name in them start empty for that reason.
+            </p>
+            <form method="post" action="templates/configure">
                 <AntiforgeryToken />
                 <input type="hidden" name="@RegistrationEndpoints.ReportField" value="@Id" />
-                <button type="submit" class="btn btn-primary">Open pull request</button>
-                <span class="form-text ms-2">Opens it in @Options.Value.FactoryRepository as @login.</span>
+                <SettingsFields Lines="settings" />
+                @if (propose)
+                {
+                    <details class="mb-3">
+                        <summary>The entry in <code>templates.json</code></summary>
+                        <pre class="border rounded p-3 mt-2">@StyleCatalog.StyleJson(report.Style!)</pre>
+                    </details>
+                }
+                @if (propose && Access.Login is { } login)
+                {
+                    <button type="submit" class="btn btn-primary" formaction="templates/propose">Save and open pull request</button>
+                    <button type="submit" class="btn btn-outline-primary ms-2">Save settings only</button>
+                    <span class="form-text ms-2">Opens it in @Options.Value.FactoryRepository as @login. The settings are not in it.</span>
+                }
+                else
+                {
+                    <button type="submit" class="btn btn-primary">Save settings</button>
+                }
             </form>
-        }
-        else
-        {
-            <div class="alert alert-secondary" role="note">Opening the pull request from here needs GitHub sign-in, which is not set up. You can add the entry above to templates.json by hand.</div>
+            @if (propose && Access.Login is null)
+            {
+                <div class="alert alert-secondary mt-3" role="note">Opening the pull request from here needs GitHub sign-in, which is not set up. You can add the entry above to templates.json by hand.</div>
+            }
         }
     }
 }
 
 @code {
     private TemplateRegistration? report;
+    private IReadOnlyList<SettingLine>? settings;
+    private string? settingsError;
 
     /// <summary>Gets or sets the ID of the report to show.</summary>
     [Parameter]
@@ -154,8 +185,26 @@ else if (Id is not null && report is null)
     [SupplyParameterFromQuery(Name = "opened")]
     public int? Opened { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the settings were just saved.</summary>
+    [SupplyParameterFromQuery(Name = "saved")]
+    public bool Saved { get; set; }
+
     /// <inheritdoc/>
-    protected override void OnParametersSet() => report = Id is { } id ? Reports.Find(id, Access.Login) : null;
+    protected override async Task OnParametersSetAsync()
+    {
+        report = Id is { } id ? Reports.Find(id, Access.Login) : null;
+        if (report is { CanRegister: true })
+        {
+            try
+            {
+                settings = await Settings.ReadTemplateAsync(report.Style!.Key, report.Inspection.Settings, CancellationToken.None);
+            }
+            catch (DatabaseUnavailableException exception)
+            {
+                settingsError = exception.Message;
+            }
+        }
+    }
 
     private int Count(FindingLevel level) => report!.Inspection.Findings.Count(finding => finding.Level == level);
 

@@ -13,6 +13,17 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      # For the portal's SqlServer tests. It exists only during this job, so its password is no secret.
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci-only-Passw0rd
+        ports: ['14333:1433']
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Ci-only-Passw0rd -Q 'SELECT 1'"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       # MinVer versions the packages from git tags, so the full history is needed.
       - uses: actions/checkout@v7
@@ -27,6 +38,8 @@ jobs:
         run: dotnet build Factory.slnx --configuration Release
 
       - name: Test
+        env:
+          FACTORY_TEST_SQLSERVER: Server=127.0.0.1,14333;User ID=sa;Password=Ci-only-Passw0rd;TrustServerCertificate=True
         run: dotnet test Factory.slnx --configuration Release --no-build
 
       - name: Pack

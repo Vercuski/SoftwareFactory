@@ -30,6 +30,9 @@
 
   <ItemGroup>
     <PackageReference Include="AspNet.Security.OAuth.GitHub" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- SqlClient 8.0.0 brings in a vulnerable version (GHSA-jhxf-6qff-p2jg); this is the patched one. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>

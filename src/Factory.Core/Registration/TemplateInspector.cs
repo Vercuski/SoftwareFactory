@@ -125,7 +125,9 @@ public sealed partial class TemplateInspector(string factoryRepository)
         List<ZipArchiveEntry> files = [.. zip.Entries.Where(entry => entry.FullName.StartsWith(template.Root, StringComparison.Ordinal))];
         CheckProjects(files, findings);
         IReadOnlyList<string> references = CheckFeatures(files, template.Root, options, findings);
-        return new TemplateInspection(packageId, version, template.ShortName, options, references, passive, findings);
+        IReadOnlyList<TemplateSetting> settings = AppSettings.Read(
+            files.Where(file => file.Name.Equals("appsettings.json", StringComparison.OrdinalIgnoreCase)).Select(file => (file.FullName[template.Root.Length..], ReadText(file))), template.Text("sourceName"), findings);
+        return new TemplateInspection(packageId, version, template.ShortName, options, references, passive, findings) { Settings = settings };
     }
 
     private static void CheckNames(Template template, List<TemplateFinding> findings)

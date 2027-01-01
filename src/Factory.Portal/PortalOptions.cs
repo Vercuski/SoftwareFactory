@@ -12,6 +12,10 @@ public sealed class PortalOptions
     [Required]
     public GitHubOptions GitHub { get; init; } = new();
 
+    /// <summary>Gets the configuration database's settings.</summary>
+    [Required]
+    public DatabaseOptions Database { get; init; } = new();
+
     /// <summary>Gets the factory's repository, as <c>owner/name</c>, whose workflows services call.</summary>
     [Required]
     [RegularExpression(@"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
@@ -41,6 +45,38 @@ public sealed class PortalOptions
     /// <returns>True when the login may use the portal.</returns>
     public bool IsAllowed(string? login) =>
         login is { Length: > 0 } && AllowedLogins.Any(allowed => string.Equals(allowed.Trim(), login, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>Where the configuration database is.</summary>
+public sealed class DatabaseOptions
+{
+    /// <summary>
+    /// Gets the SQL Server connection string, or empty to enter it on the portal's setup page. Set it with user secrets
+    /// or <c>Portal__Database__ConnectionString</c>; it then wins over the one from the setup page.
+    /// </summary>
+    public string? ConnectionString { get; init; }
+
+    /// <summary>
+    /// Gets the folder that keeps the connection string from the setup page, encrypted, or empty for <c>portal</c> in
+    /// <c>FACTORY_HOME</c> (<c>~/.factory</c> unless it is set).
+    /// </summary>
+    public string? Folder { get; init; }
+
+    /// <summary>Gets <see cref="Folder"/>, or its default.</summary>
+    internal string EffectiveFolder
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Folder))
+            {
+                return Path.GetFullPath(Folder);
+            }
+
+            string? home = Environment.GetEnvironmentVariable("FACTORY_HOME");
+            return Path.GetFullPath(Path.Combine(
+                string.IsNullOrWhiteSpace(home) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".factory") : home, "portal"));
+        }
+    }
 }
 
 /// <summary>Where the portal finds services on GitHub.</summary>
