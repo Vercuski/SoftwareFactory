@@ -35,8 +35,8 @@ builder.Services.AddOptions<PortalOptions>()
 PortalOptions startupOptions = builder.Configuration.GetSection(PortalOptions.SectionName).Get<PortalOptions>() ?? new PortalOptions();
 builder.Services.AddPortalAuthentication(startupOptions);
 
-// The catalog follows the factory's repository. Each request sees one version of it: the middleware below reads a new
-// one when it is due, before the request's services ask for it.
+// The catalog comes from the configuration database. Each request sees one version of it: the middleware below reads a
+// new one when it is due, before the request's services ask for it.
 builder.Services.AddSingleton<CurrentStyles>();
 builder.Services.AddScoped(services => services.GetRequiredService<CurrentStyles>().Catalog);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -80,6 +80,7 @@ app.MapDatabaseSetup(startupOptions);
 app.MapServiceGeneration();
 app.MapRepositoryCreation(startupOptions);
 app.MapTemplateRegistration(startupOptions);
+app.MapStyleCatalog();
 app.MapRefresh();
 app.MapRazorComponents<App>();
 

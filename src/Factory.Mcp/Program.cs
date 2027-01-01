@@ -30,7 +30,7 @@ builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogL
 
 builder.Services
     .AddSingleton(workspace)
-    .AddSingleton(styles.Catalog)
+    .AddSingleton(styles.Problem is null ? styles.Catalog : styles.Catalog with { Problem = $"{styles.Problem} Then restart this MCP server." })
     .AddSingleton<RuleCatalog>()
     .AddMcpServer(options =>
     {

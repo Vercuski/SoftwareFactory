@@ -70,7 +70,7 @@ internal sealed partial class SqlServerTests
     {
         DatabaseConnection connection = Connection();
         Style vsca = SampleStyles.Catalog.Find("vsca")!;
-        StyleCatalog styles = new([.. SampleStyles.Catalog.Styles, vsca with { Key = "quoted", Name = "It's [quoted]" }]);
+        Style quoted = vsca with { Key = "quoted", Name = "It's [quoted]", Options = [] };
         StoredSetting[] shared = [new("B:Second", null, true, true), new("A:First", "värde ' ; --", false, false)];
         StoredSetting[] own = [new("B:Second", "cipher", true, false)];
 
@@ -80,17 +80,19 @@ internal sealed partial class SqlServerTests
         await CreateLoginAsync();
         DatabaseCheck nothing = await database.CheckAsync(connection, CancellationToken.None);
         await RunAsync(DatabaseScripts.CreateDatabase(connection));
-        await RunAsync(DatabaseScripts.CreateSchema(connection, styles));
+        await RunAsync(DatabaseScripts.CreateSchema(connection));
         DatabaseCheck ready = await database.CheckAsync(connection, CancellationToken.None);
 
+        IReadOnlyList<Style> atFirst = await database.ReadStylesAsync(connection, CancellationToken.None);
+        await database.SaveTemplateAsync(connection, vsca with { Name = "Before" }, [], null, CancellationToken.None);
         await database.SaveTemplateAsync(connection, vsca, shared, "octocat", CancellationToken.None);
-        await database.SaveTemplateAsync(connection, vsca with { Key = "hexagonal" }, [], null, CancellationToken.None);
+        await database.SaveTemplateAsync(connection, quoted, [shared[1]], null, CancellationToken.None);
         await database.SaveServiceAsync(connection, "acme/orders", "vsca", shared[1..], null, CancellationToken.None);
         await database.SaveServiceAsync(connection, "Acme/Orders", "no-such-template", own, null, CancellationToken.None);
 
         // A second run changes nothing.
         await RunAsync(DatabaseScripts.CreateDatabase(connection));
-        await RunAsync(DatabaseScripts.CreateSchema(connection, styles));
+        await RunAsync(DatabaseScripts.CreateSchema(connection));
 
         using (Assert.EnterMultipleScope())
         {
@@ -99,9 +101,16 @@ internal sealed partial class SqlServerTests
             Assert.That(ready, Is.EqualTo(new DatabaseCheck(true)));
             Assert.That(await database.ReadTemplateAsync(connection, "VSCA", CancellationToken.None), Is.EqualTo(shared));
             Assert.That(await database.ReadServiceAsync(connection, "acme/orders", CancellationToken.None), Is.EqualTo(own));
-            Assert.That(await database.ReadTemplateAsync(connection, "quoted", CancellationToken.None), Is.Empty);
+            Assert.That(atFirst, Is.Empty, "A new factory has no template.");
+            Assert.That(
+                (await database.ReadStylesAsync(connection, CancellationToken.None)).Select(StyleCatalog.StyleJson),
+                Is.EqualTo(new[] { StyleCatalog.StyleJson(vsca), StyleCatalog.StyleJson(quoted) }));
             Assert.That(async () => await database.SaveTemplateAsync(connection, vsca, [shared[1], shared[1]], null, CancellationToken.None), Throws.TypeOf<DatabaseUnavailableException>());
             Assert.That(await database.ReadTemplateAsync(connection, "vsca", CancellationToken.None), Is.EqualTo(shared), "A failed save changes nothing.");
+
+            await database.RemoveTemplateAsync(connection, "vsca", CancellationToken.None);
+            Assert.That((await database.ReadStylesAsync(connection, CancellationToken.None)).Select(style => style.Key), Is.EqualTo(new[] { "quoted" }));
+            Assert.That(await database.ReadServiceAsync(connection, "acme/orders", CancellationToken.None), Is.EqualTo(own), "A service outlives its template.");
         }
     }
 

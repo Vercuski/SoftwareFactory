@@ -63,7 +63,7 @@ public sealed class FactoryTools(Workspace workspace, StyleCatalog catalog, Rule
     [McpServerTool(Name = "list_styles", Title = "List architecture styles", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Lists the architecture styles the Software Factory can create services in, with the template pack and version each is pinned to. Call this first when asked to create a new .NET service, then describe_style for the options of the style you pick.")]
     public StyleList ListStyles() =>
-        new([.. catalog.Styles.Select(style => new StyleSummary(style.Key, style.Name, style.Description, $"{style.PackageId}@{style.Version}"))], catalog.Styles.Count == 0 ? StyleCatalog.NothingRegistered : null);
+        new([.. catalog.Styles.Select(style => new StyleSummary(style.Key, style.Name, style.Description, $"{style.PackageId}@{style.Version}"))], catalog.Styles.Count == 0 ? catalog.WhenEmpty : null);
 
     /// <summary>describe_style.</summary>
     /// <param name="style">The style key.</param>

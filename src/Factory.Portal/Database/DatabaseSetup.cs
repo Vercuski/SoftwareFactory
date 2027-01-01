@@ -164,7 +164,8 @@ public sealed partial class DatabaseSetup : IDisposable
 
     private static State Parsed(string? text, int schemaVersion, string prefix) =>
         DatabaseConnection.TryParse(text, out DatabaseConnection? connection, out string? problem)
-            ? new State(connection, schemaVersion, null)
+            ? new State(connection, schemaVersion, schemaVersion is > 0 and < DatabaseScripts.SchemaVersion
+                ? "This version of the portal needs newer tables. Run the second script again; it keeps what is saved." : null)
             : new State(null, 0, prefix + problem);
 
     private State Load(ILogger logger)

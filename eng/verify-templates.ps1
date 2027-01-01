@@ -7,7 +7,8 @@
     alone, without CodeQL (--codeql false) and with all three, and with the coding agent files (--agents), then
     builds and tests them.
 .DESCRIPTION
-    Versions come from src/Factory.Core/templates.json. Everything is written to artifacts/verify,
+    Without -Catalog, these are the factory's own templates, at the versions in tests/Shared/sample-styles.json. To verify
+    the templates registered in your portal, pass its catalog. Everything is written to artifacts/verify,
     including a private template folder, so your own `dotnet new` templates are not touched.
 
     A case runs only for a style whose catalog entry has every option and value it needs, so a registered template
@@ -33,12 +34,14 @@
     Exit codes: 0 everything passed, 1 something failed, 2 only Docker tests could not run.
 .PARAMETER Style
     The style keys to verify. Default: all of them.
+.PARAMETER Catalog
+    The templates to verify: a portal's catalog, such as http://localhost:5000/templates/catalog.json, or a JSON file.
 .PARAMETER TemplateSource
     Installs a style's template from a folder instead of its pinned package, as style=folder (the template
     repository's source folder), to verify template changes before they are published.
 #>
 [CmdletBinding()]
-param([string[]] $Style, [string[]] $TemplateSource)
+param([string[]] $Style, [string[]] $TemplateSource, [string] $Catalog)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -165,10 +168,11 @@ function Test-AgentFiles([string] $Output, [string[]] $Options) {
     $script:agentsNote = "agent files: $($skills.Count) skills, $($listed.Count) rules"
 }
 
-$catalog = Get-Content (Join-Path $root 'src' 'Factory.Core' 'templates.json') -Raw | ConvertFrom-Json
-$styles = @($catalog.styles | Where-Object { -not $Style -or $_.key -in $Style })
+if (-not $Catalog) { $Catalog = Join-Path $root 'tests' 'Shared' 'sample-styles.json' }
+$registered = if ($Catalog -match '^https?://') { Invoke-RestMethod $Catalog } else { Get-Content $Catalog -Raw | ConvertFrom-Json }
+$styles = @($registered.styles | Where-Object { -not $Style -or $_.key -in $Style })
 if (-not $Style -and $styles.Count -eq 0) {
-    Write-Host 'No template is registered in templates.json, so NOTHING WAS VERIFIED. The pull request that registers one verifies it.'
+    Write-Host "$Catalog has no template, so NOTHING WAS VERIFIED."
     exit 0
 }
 if ($styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }

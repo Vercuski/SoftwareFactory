@@ -13,7 +13,7 @@
     <div class="alert alert-warning" role="alert">@problem</div>
 }
 
-@if (Styles.Styles.Count == 0)
+@if (Styles.Styles.Count == 0 && Current.Problem is null)
 {
     <div class="alert alert-info" role="status">No template is registered yet, so there is nothing to create a service from. <a href="templates/register">Register a template</a> first.</div>
 }

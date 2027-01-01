@@ -113,15 +113,6 @@ internal sealed class StyleRegistrationTests
     }
 
     [Test]
-    public void The_catalog_is_written_exactly_as_the_file_is()
-    {
-        using Stream stream = typeof(StyleCatalog).Assembly.GetManifestResourceStream("templates.json")!;
-        using StreamReader reader = new(stream);
-
-        Assert.That(StyleCatalog.Load().ToJson(), Is.EqualTo(reader.ReadToEnd().ReplaceLineEndings("\n")));
-    }
-
-    [Test]
     public void A_style_with_no_options_and_quotes_in_its_text_survives_a_round_trip()
     {
         StyleCatalog catalog = Catalog.With(new Style("x", "A \"b\" + ü", "d\\e", "P", "1", "x", []));
@@ -137,15 +128,17 @@ internal sealed class StyleRegistrationTests
     public void A_broken_catalog_is_refused(string json) => Assert.That(() => StyleCatalog.Parse(json), Throws.TypeOf<FormatException>());
 
     [Test]
-    public async Task The_live_catalog_is_used_and_the_built_in_one_when_it_cannot_be_read()
+    public async Task The_portals_catalog_is_used_and_an_empty_one_says_why_it_could_not_be_read()
     {
         string json = Catalog.With(new Style("new", "New", "New.", "Acme", "1.0.0", "new", [])).ToJson();
         using HttpClient good = new(new Answers(address => address == LiveStyleCatalog.DefaultAddress ? json : null));
+        using HttpClient anywhere = new(new Answers(_ => json));
         using HttpClient broken = new(new Answers(_ => "<html>"));
         using HttpClient missing = new(new Answers(_ => null));
 
         LoadedCatalog live = await LiveStyleCatalog.LoadAsync(null, good, CancellationToken.None);
-        LoadedCatalog embedded = await LiveStyleCatalog.LoadAsync("embedded", good, CancellationToken.None);
+        LoadedCatalog secure = await LiveStyleCatalog.LoadAsync("https://portal.test/templates/catalog.json", anywhere, CancellationToken.None);
+        LoadedCatalog insecure = await LiveStyleCatalog.LoadAsync("http://portal.test/templates/catalog.json", anywhere, CancellationToken.None);
         LoadedCatalog unreadable = await LiveStyleCatalog.LoadAsync(null, broken, CancellationToken.None);
         LoadedCatalog absent = await LiveStyleCatalog.LoadAsync(null, missing, CancellationToken.None);
 
@@ -153,10 +146,12 @@ internal sealed class StyleRegistrationTests
         {
             Assert.That(live.Catalog.Find("new"), Is.Not.Null);
             Assert.That(live.Problem, Is.Null);
-            Assert.That(embedded.Catalog.Find("new"), Is.Null);
-            Assert.That(unreadable.Catalog.ToJson(), Is.EqualTo(StyleCatalog.Load().ToJson()));
+            Assert.That(secure.Catalog.Find("new"), Is.Not.Null);
+            Assert.That(insecure.Catalog.Styles, Is.Empty);
+            Assert.That(insecure.Problem, Does.Contain("https"));
+            Assert.That(unreadable.Catalog.Styles, Is.Empty);
             Assert.That(unreadable.Problem, Is.Not.Null);
-            Assert.That(absent.Problem, Does.Contain("built-in"));
+            Assert.That(absent.Problem, Does.Contain("Start the portal"));
         }
     }
 
@@ -191,9 +186,9 @@ internal sealed class StyleRegistrationTests
 
     /// <summary>
     /// Registers each pinned template again from its real package. The entry must come out exactly as it is in
-    /// <c>templates.json</c>, so an option that is misspelled or missing there fails here. Needs nuget.org.
+    /// sample-styles.json, so an option that is misspelled or missing there fails here. Needs nuget.org.
     /// </summary>
-    [TestCaseSource(typeof(SampleStyles), nameof(SampleStyles.SampleAndShipped))]
+    [TestCaseSource(typeof(SampleStyles), nameof(SampleStyles.Styles))]
     [Category("EndToEnd")]
     public async Task Registering_a_pinned_template_again_changes_nothing(Style pinned)
     {

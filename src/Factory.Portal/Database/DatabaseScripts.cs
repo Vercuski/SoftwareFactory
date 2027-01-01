@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Factory.Core;
 
 namespace Factory.Portal.Database;
 
@@ -11,7 +10,7 @@ namespace Factory.Portal.Database;
 public static class DatabaseScripts
 {
     /// <summary>The schema version this portal needs. Raise it with every change to the tables.</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     /// <summary>Writes the script that creates the empty database.</summary>
     /// <param name="connection">The connection, which names the database.</param>
@@ -30,12 +29,11 @@ public static class DatabaseScripts
 
     /// <summary>Writes the script that creates the tables (DDL) and fills in their first rows (DML).</summary>
     /// <param name="connection">The connection, which names the database and the portal's login.</param>
-    /// <param name="styles">The templates registered now, which become the first rows.</param>
     /// <returns>The script, for SSMS or sqlcmd.</returns>
-    public static string CreateSchema(DatabaseConnection connection, StyleCatalog styles)
+    public static string CreateSchema(DatabaseConnection connection)
     {
         StringBuilder script = new($"""
-            -- Software Factory: creates the tables of the configuration database, then its first rows.
+            -- Software Factory: creates or updates the tables of the configuration database, then its first rows.
             -- Run it after the script that creates the database, as an owner of that database.
             USE {Name(connection.Database)};
             GO
@@ -61,7 +59,9 @@ public static class DatabaseScripts
                 );
             GO
 
-            -- The templates that services are created from. StyleKey is the key in templates.json.
+            -- The templates that services are created from. StyleKey is what a service's catalog-info.yaml calls its
+            -- template. Options is the JSON list of the template's options, with the values each allows. A row without a
+            -- ShortName, from version 1 of these tables, is not registered: it only keeps the template's settings.
             IF OBJECT_ID(N'factory.Template', N'U') IS NULL
                 CREATE TABLE factory.Template
                 (
@@ -70,9 +70,17 @@ public static class DatabaseScripts
                     Name       nvarchar(100) NOT NULL,
                     PackageId  nvarchar(100) NOT NULL,
                     Version    nvarchar(64)  NOT NULL,
+                    Description nvarchar(300) NULL,
+                    ShortName  nvarchar(100) NULL,
+                    Options    nvarchar(max) NULL,
                     UpdatedAt  datetimeoffset NOT NULL CONSTRAINT DF_Template_UpdatedAt DEFAULT SYSDATETIMEOFFSET(),
                     UpdatedBy  nvarchar(100) NULL
                 );
+            GO
+
+            -- From version 1 of these tables to version 2.
+            IF COL_LENGTH(N'factory.Template', N'ShortName') IS NULL
+                ALTER TABLE factory.Template ADD Description nvarchar(300) NULL, ShortName nvarchar(100) NULL, Options nvarchar(max) NULL;
             GO
 
             -- The configuration values that a template's services share. Name is a .NET configuration key, such as
@@ -144,42 +152,15 @@ public static class DatabaseScripts
                 """);
         }
 
-        script.Append("""
-            -------------------------------------------------------------------------------
-            -- DML: first rows
-            -------------------------------------------------------------------------------
-
-            """);
-        if (styles.Styles.Count == 0)
-        {
-            script.Append("-- No template is registered yet. The portal adds each one when you register it.\n");
-        }
-        else
-        {
-            script.Append("""
-                -- The templates registered when this script was written. Enter their values on "Register a template".
-                INSERT INTO factory.Template (StyleKey, Name, PackageId, Version)
-                SELECT new.StyleKey, new.Name, new.PackageId, new.Version
-                FROM (VALUES
-
-                """);
-            script.AppendJoin(",\n", styles.Styles.Select(style =>
-                $"    ({Text(style.Key)}, {Text(style.Name)}, {Text(style.PackageId)}, {Text(style.Version)})"));
-            script.Append("""
-
-                ) AS new (StyleKey, Name, PackageId, Version)
-                WHERE NOT EXISTS (SELECT 1 FROM factory.Template AS existing WHERE existing.StyleKey = new.StyleKey COLLATE Latin1_General_100_CI_AS);
-                GO
-
-                """);
-        }
-
         script.Append(CultureInfo.InvariantCulture, $"""
-
+            -------------------------------------------------------------------------------
+            -- DML: first rows. No template is registered yet: the portal adds each one.
+            -------------------------------------------------------------------------------
             -- Last, so that the portal only accepts a database where everything above succeeded.
             IF OBJECT_ID(N'factory.TemplateSetting', N'U') IS NOT NULL AND OBJECT_ID(N'factory.ServiceSetting', N'U') IS NOT NULL
+                AND COL_LENGTH(N'factory.Template', N'ShortName') IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM factory.SchemaVersion WHERE Version = {SchemaVersion})
-                INSERT INTO factory.SchemaVersion (Version, Description) VALUES ({SchemaVersion}, N'Templates, services and their settings');
+                INSERT INTO factory.SchemaVersion (Version, Description) VALUES ({SchemaVersion}, N'Registered templates, services and their settings');
             GO
 
             """);

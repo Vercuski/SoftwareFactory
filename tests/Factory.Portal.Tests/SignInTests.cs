@@ -57,8 +57,8 @@ internal sealed class SignInTests
 
     [TestCase("/create/repository")]
     [TestCase("/templates/inspect")]
-    [TestCase("/templates/propose")]
-    [TestCase("/templates/configure")]
+    [TestCase("/templates/save")]
+    [TestCase("/templates/remove")]
     [TestCase("/setup/connect")]
     [TestCase("/setup/check")]
     [TestCase("/services/orders/settings")]

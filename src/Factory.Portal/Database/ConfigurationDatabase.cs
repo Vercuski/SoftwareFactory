@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using Factory.Core;
 using Microsoft.Data.SqlClient;
 
@@ -30,6 +31,21 @@ public interface IConfigurationDatabase
     /// <returns>Whether it is, or what to do.</returns>
     Task<DatabaseCheck> CheckAsync(DatabaseConnection connection, CancellationToken cancellationToken);
 
+    /// <summary>Reads the registered templates, in the order they were registered.</summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="cancellationToken">A token that stops the read.</param>
+    /// <returns>The templates.</returns>
+    /// <exception cref="DatabaseUnavailableException">The database cannot be read.</exception>
+    Task<IReadOnlyList<Style>> ReadStylesAsync(DatabaseConnection connection, CancellationToken cancellationToken);
+
+    /// <summary>Removes a template and its settings. Services created from it keep their own values.</summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="styleKey">The template's key.</param>
+    /// <param name="cancellationToken">A token that stops the write.</param>
+    /// <returns>A task that completes when it is removed.</returns>
+    /// <exception cref="DatabaseUnavailableException">The database cannot be written.</exception>
+    Task RemoveTemplateAsync(DatabaseConnection connection, string styleKey, CancellationToken cancellationToken);
+
     /// <summary>Reads the values a template's services share.</summary>
     /// <param name="connection">The connection.</param>
     /// <param name="styleKey">The template's key.</param>
@@ -46,7 +62,7 @@ public interface IConfigurationDatabase
     /// <exception cref="DatabaseUnavailableException">The database cannot be read.</exception>
     Task<IReadOnlyList<StoredSetting>> ReadServiceAsync(DatabaseConnection connection, string repository, CancellationToken cancellationToken);
 
-    /// <summary>Writes a template's row and replaces all of its settings, or changes nothing.</summary>
+    /// <summary>Registers a template, or changes it, and replaces all of its settings, or changes nothing.</summary>
     /// <param name="connection">The connection.</param>
     /// <param name="style">The template.</param>
     /// <param name="settings">Its settings.</param>
@@ -71,6 +87,8 @@ public interface IConfigurationDatabase
 /// <summary>The configuration database in SQL Server.</summary>
 public sealed class SqlConfigurationDatabase : IConfigurationDatabase
 {
+    private static readonly JsonSerializerOptions OptionsJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     /// <inheritdoc/>
     public async Task<DatabaseCheck> CheckAsync(DatabaseConnection connection, CancellationToken cancellationToken)
     {
@@ -92,6 +110,57 @@ public sealed class SqlConfigurationDatabase : IConfigurationDatabase
         catch (Exception exception) when (IsDatabaseFailure(exception))
         {
             return new DatabaseCheck(false, Explain(exception, connection));
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Style>> ReadStylesAsync(DatabaseConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using SqlConnection sql = await OpenAsync(connection.ConnectionString, cancellationToken).ConfigureAwait(false);
+            await using SqlCommand command = new(
+                """
+                SELECT StyleKey, Name, ISNULL(Description, N''), PackageId, Version, ShortName, ISNULL(Options, N'[]')
+                FROM factory.Template
+                WHERE ShortName IS NOT NULL
+                ORDER BY TemplateId
+                """,
+                sql);
+            await using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            List<Style> styles = [];
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                styles.Add(new Style(
+                    reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
+                    JsonSerializer.Deserialize<List<StyleOption>>(reader.GetString(6), OptionsJson) ?? []));
+            }
+
+            return styles;
+        }
+        catch (JsonException exception)
+        {
+            throw new DatabaseUnavailableException($"The Options column of factory.Template holds JSON the portal cannot read: {exception.Message}", exception);
+        }
+        catch (Exception exception) when (IsDatabaseFailure(exception))
+        {
+            throw new DatabaseUnavailableException(Explain(exception, connection), exception);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task RemoveTemplateAsync(DatabaseConnection connection, string styleKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using SqlConnection sql = await OpenAsync(connection.ConnectionString, cancellationToken).ConfigureAwait(false);
+            await using SqlCommand command = new("DELETE FROM factory.Template WHERE StyleKey = @key", sql);
+            command.Parameters.Add(Text("@key", 40, styleKey));
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsDatabaseFailure(exception))
+        {
+            throw new DatabaseUnavailableException(Explain(exception, connection), exception);
         }
     }
 
@@ -129,15 +198,21 @@ public sealed class SqlConfigurationDatabase : IConfigurationDatabase
             connection,
             """
             UPDATE factory.Template WITH (UPDLOCK, SERIALIZABLE)
-            SET Name = @name, PackageId = @package, Version = @version, UpdatedAt = SYSDATETIMEOFFSET(), UpdatedBy = @login
+            SET Name = @name, PackageId = @package, Version = @version, Description = @description, ShortName = @short, Options = @options, UpdatedAt = SYSDATETIMEOFFSET(), UpdatedBy = @login
             WHERE StyleKey = @key;
             IF @@ROWCOUNT = 0
-                INSERT INTO factory.Template (StyleKey, Name, PackageId, Version, UpdatedBy) VALUES (@key, @name, @package, @version, @login);
+                INSERT INTO factory.Template (StyleKey, Name, PackageId, Version, Description, ShortName, Options, UpdatedBy)
+                VALUES (@key, @name, @package, @version, @description, @short, @options, @login);
             DECLARE @id int = (SELECT TemplateId FROM factory.Template WHERE StyleKey = @key);
             DELETE FROM factory.TemplateSetting WHERE TemplateId = @id;
             SELECT @id;
             """,
-            [Text("@key", 40, style.Key), Text("@name", 100, style.Name), Text("@package", 100, style.PackageId), Text("@version", 64, style.Version), Text("@login", 100, login)],
+            [
+                Text("@key", 40, style.Key), Text("@name", 100, style.Name), Text("@package", 100, style.PackageId), Text("@version", 64, style.Version),
+                Text("@description", 300, style.Description), Text("@short", 100, style.ShortName),
+                new SqlParameter("@options", SqlDbType.NVarChar, -1) { Value = JsonSerializer.Serialize(style.Options.Select(option => new { option.Name, option.Values, option.Default }), OptionsJson) },
+                Text("@login", 100, login),
+            ],
             "INSERT INTO factory.TemplateSetting (TemplateId, Name, Value, IsSecret, IsRequired) VALUES (@id, @name, @value, @secret, @required)",
             settings,
             cancellationToken);

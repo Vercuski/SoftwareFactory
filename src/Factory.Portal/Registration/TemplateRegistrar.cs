@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Factory.Core;
 using Factory.Core.Registration;
 using Factory.Portal.Creation;
@@ -24,27 +22,25 @@ public sealed record TemplateRequest(string Name, string Description, string Pac
 /// <param name="Replaces">The registered style it updates, or null for a new one.</param>
 public sealed record TemplateRegistration(TemplateRequest Request, string? Login, TemplateInspection Inspection, Style? Style, Style? Replaces)
 {
-    /// <summary>Gets whether it can be proposed.</summary>
+    /// <summary>Gets whether it can be registered.</summary>
     public bool CanRegister => Style is not null && Inspection.Usable;
 
     /// <summary>Gets whether it would change the catalog.</summary>
     public bool Changes => Style is not null && (Replaces is null || StyleCatalog.StyleJson(Style) != StyleCatalog.StyleJson(Replaces));
 }
 
-/// <summary>Checks a template package from nuget.org, and proposes it for the catalog in a pull request.</summary>
+/// <summary>Checks a template package from nuget.org, before it is registered.</summary>
 /// <param name="gallery">nuget.org.</param>
 /// <param name="generator">Creates a service from the template, to see that it can.</param>
 /// <param name="github">The GitHub API, called as the signed-in user.</param>
 /// <param name="styles">The factory's style catalog.</param>
 /// <param name="options">The portal settings.</param>
-/// <param name="time">The clock.</param>
 public sealed class TemplateRegistrar(
     NuGetGallery gallery,
     ServiceGenerator generator,
     GitHubClient github,
     StyleCatalog styles,
-    IOptions<PortalOptions> options,
-    TimeProvider time)
+    IOptions<PortalOptions> options)
 {
     private string Repository => options.Value.FactoryRepository;
 
@@ -87,109 +83,16 @@ public sealed class TemplateRegistrar(
         {
             await CheckAgainstRepositoryAsync(style.Key, inspection.WorkflowReferences, findings, cancellationToken).ConfigureAwait(false);
             findings.Add(await CreateServiceAsync(style, inspection, login, cancellationToken).ConfigureAwait(false));
-            findings.Add(new TemplateFinding(FindingLevel.NotChecked, "Build and tests", "The pull request's CI builds a service with each factory option the template has, and runs its tests."));
+            if (login is null && !inspection.GeneratesWithoutActions)
+            {
+                findings.Add(new TemplateFinding(
+                    FindingLevel.Required, "Sign-in", "The template's post-actions run on the portal's machine when a service is created, so only a signed-in user may register it.", "Set up GitHub sign-in (docs/portal.md), or remove the post-actions."));
+            }
+
+            findings.Add(new TemplateFinding(FindingLevel.NotChecked, "Build and tests", $"The portal never builds a template. To build and test its services yourself, run eng/verify-templates.ps1 in the factory's repository with -Catalog set to this portal's {LiveStyleCatalog.PortalPath}, after you register it."));
         }
 
         return new TemplateRegistration(request, login, inspection with { Findings = findings }, style, style is null ? null : styles.Find(style.Key));
-    }
-
-    /// <summary>Opens a pull request that puts the template in the factory's <c>templates.json</c>.</summary>
-    /// <param name="registration">A checked form.</param>
-    /// <param name="cancellationToken">A token that stops the work.</param>
-    /// <returns>The pull request; an open one for the same version is returned as it is.</returns>
-    /// <exception cref="RegistrationException">It cannot be registered, changes nothing, or GitHub refused a step.</exception>
-    public async Task<GitHubPullRequest> ProposeAsync(TemplateRegistration registration, CancellationToken cancellationToken)
-    {
-        if (!registration.CanRegister)
-        {
-            throw new RegistrationException("The report has required changes, so this template cannot be registered yet.");
-        }
-
-        try
-        {
-            GitHubRepository repository = await github.GetRepositoryBySlugAsync(Repository, cancellationToken).ConfigureAwait(false);
-            string head = await github.GetBranchHeadAsync(Repository, repository.DefaultBranch, cancellationToken).ConfigureAwait(false);
-            GitHubFile file = await github.GetFileAtAsync(Repository, LiveStyleCatalog.RepositoryPath, head, cancellationToken).ConfigureAwait(false);
-
-            // Against the file as it is now: it may have changed since the package was checked.
-            StyleCatalog current = StyleCatalog.Parse(file.Text);
-            TemplateRequest request = registration.Request;
-            Style style = StyleRegistration.Create(registration.Inspection, request.Name, request.Description, registration.Style!.Key, current);
-            Style? before = current.Find(style.Key);
-            if (before is not null && StyleCatalog.StyleJson(before) == StyleCatalog.StyleJson(style))
-            {
-                throw new RegistrationException($"{style.PackageId} {style.Version} is already registered as '{style.Key}' with these details, so there is nothing to change.");
-            }
-
-            string json = current.With(style).ToJson();
-            if (file.Text.Contains("\r\n", StringComparison.Ordinal))
-            {
-                json = json.Replace("\n", "\r\n", StringComparison.Ordinal);
-            }
-
-            string branch = $"templates/{style.Key}-{style.Version}";
-            try
-            {
-                await github.CreateBranchAsync(Repository, branch, head, cancellationToken).ConfigureAwait(false);
-            }
-            catch (GitHubApiException exception) when (exception.StatusCode == HttpStatusCode.UnprocessableEntity)
-            {
-                if (await github.FindPullRequestAsync(Repository, branch, cancellationToken).ConfigureAwait(false) is { } open)
-                {
-                    return open;
-                }
-
-                // Left over from a merged or closed pull request, or from a step below that failed.
-                branch = $"{branch}-{time.GetUtcNow():yyyyMMddHHmmss}";
-                await github.CreateBranchAsync(Repository, branch, head, cancellationToken).ConfigureAwait(false);
-            }
-
-            string title = before is null ? $"Register the {style.Key} template {style.Version}" : $"Update the {style.Key} template to {style.Version}";
-            await github.ReplaceFileAsync(Repository, branch, LiveStyleCatalog.RepositoryPath, json, file.Sha, title, cancellationToken).ConfigureAwait(false);
-            return await github.CreatePullRequestAsync(Repository, branch, repository.DefaultBranch, title, Description(style, before, registration.Inspection.Findings), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (GitHubApiException exception)
-        {
-            throw new RegistrationException($"The pull request could not be opened in {Repository}: {exception.Message}");
-        }
-        catch (FormatException exception)
-        {
-            throw new RegistrationException($"{Repository}: {exception.Message}");
-        }
-    }
-
-    /// <summary>Writes the pull request's description.</summary>
-    /// <param name="style">The new entry.</param>
-    /// <param name="before">The entry it replaces, or null.</param>
-    /// <param name="findings">The report.</param>
-    /// <returns>The description, in Markdown.</returns>
-    internal static string Description(Style style, Style? before, IReadOnlyList<TemplateFinding> findings)
-    {
-        StringBuilder text = new();
-        string package = $"[{style.PackageId} {style.Version}](https://www.nuget.org/packages/{style.PackageId}/{style.Version})";
-        text.Append(before is null
-            ? $"Adds the `{style.Key}` style from {package}.\n"
-            : $"Updates the `{style.Key}` style from {before.Version} to {package}.\n");
-        text.Append("\nThe portal and new runs of the `factory` command and the MCP server use it once this is merged.\n");
-        Section("Recommended changes to the template", FindingLevel.Recommended);
-        Section("Checked", FindingLevel.Pass);
-        Section("Not checked by the portal", FindingLevel.NotChecked);
-        return text.Append("\nOpened from the portal's **Register a template** page.\n").ToString();
-
-        void Section(string title, FindingLevel level)
-        {
-            TemplateFinding[] lines = [.. findings.Where(finding => finding.Level == level)];
-            if (lines.Length > 0)
-            {
-                text.Append("\n### ").Append(title).Append("\n\n");
-                foreach (TemplateFinding finding in lines)
-                {
-                    text.Append("- **").Append(finding.Check).Append("**: ").Append(finding.Detail.ReplaceLineEndings(" "));
-                    text.Append(finding.Fix is null ? "\n" : $" {finding.Fix.ReplaceLineEndings(" ")}\n");
-                }
-            }
-        }
     }
 
     private async Task CheckAgainstRepositoryAsync(string key, IReadOnlyList<string> references, List<TemplateFinding> findings, CancellationToken cancellationToken)
@@ -232,12 +135,12 @@ public sealed class TemplateRegistrar(
 
         if (!inspection.GeneratesWithoutActions)
         {
-            return new TemplateFinding(FindingLevel.NotChecked, check, "Not tried here, because the template's post-actions would run in the portal. The pull request's CI does it.");
+            return new TemplateFinding(FindingLevel.NotChecked, check, "Not tried here, because the template's post-actions would run in the portal.");
         }
 
         if (login is null)
         {
-            return new TemplateFinding(FindingLevel.NotChecked, check, "Not tried, because nobody is signed in. The pull request's CI does it.");
+            return new TemplateFinding(FindingLevel.NotChecked, check, "Not tried, because nobody is signed in.");
         }
 
         return await generator.ProbeAsync(style, cancellationToken).ConfigureAwait(false) is { } problem

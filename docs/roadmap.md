@@ -19,15 +19,15 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
 - [x] `src/Factory.Portal`: the services in a GitHub account, read from their `catalog-info.yaml`.
 - [x] A scorecard per service: template version against the pin, CI on the default branch, the factory release its
   pipeline calls, `AGENTS.md`, and expired `.trivyignore` exceptions.
-- [x] A create form per style, built from `templates.json`, that downloads the new service as a zip.
+- [x] A create form per style, that downloads the new service as a zip.
 - [x] Container image (`PublishContainer`) and `deploy/portal/docker-compose.yml`.
 - [x] Sign-in with GitHub (OAuth app, allowed logins); GitHub is called as the signed-in user.
 - [x] Create the GitHub repository for a new service and push it as one commit, through the GitHub API.
 - [x] Scorecards for every service on the services page, when GitHub is called with a token.
-- [x] **Register a template**: a package from nuget.org is checked, reported on and proposed in a pull request; the portal,
-  the CLI and the MCP server read the merged `templates.json` at run time ([details](portal.md#register-a-template)).
-- [x] **Configuration database** in SQL Server, set up on the first start: the values a template's services share, and
-  each service's own ([details](portal.md#the-configuration-database)).
+- [x] **Register a template**: a package from nuget.org is checked, reported on and saved in the database; the CLI and
+  the MCP server read the registered templates from the portal ([details](portal.md#register-a-template)).
+- [x] **Configuration database** in SQL Server, set up on the first start: the registered templates, the values a
+  template's services share, and each service's own ([details](portal.md#the-configuration-database)).
 - [ ] Get those values into the services, when they are created or deployed.
 - [ ] Set up a new repository's environments and secrets, so its pipeline can deploy.
 

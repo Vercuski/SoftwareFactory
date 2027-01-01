@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Factory.Core;
 
-/// <summary>A template option, as listed in templates.json.</summary>
+/// <summary>A template option, as the catalog lists it.</summary>
 /// <param name="Name">The option as `dotnet new` takes it, for example <c>--database</c>.</param>
 /// <param name="Values">The allowed values, separated by <c>|</c>.</param>
 /// <param name="Default">The value the template uses when the option is not given.</param>
@@ -83,7 +83,7 @@ public sealed record Style(
     }
 }
 
-/// <summary>The architecture styles and pinned template versions, read from the embedded templates.json.</summary>
+/// <summary>The architecture styles and pinned template versions: the templates that are registered with the factory.</summary>
 /// <param name="Styles">The styles.</param>
 public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
 {
@@ -95,21 +95,20 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
     /// <summary>What to say when no template is registered.</summary>
     public const string NothingRegistered = "No template is registered yet. Add one on the portal's \"Register a template\" page.";
 
-    /// <summary>Gets a sentence with the styles to choose from, or that there are none yet.</summary>
-    public string Choices => Styles.Count == 0 ? NothingRegistered : $"Choose one of: {string.Join(", ", Styles.Select(style => style.Key))}.";
+    /// <summary>Gets why the registered templates could not be read, or null.</summary>
+    public string? Problem { get; init; }
 
-    /// <summary>Reads the catalog embedded in this assembly.</summary>
-    /// <returns>The catalog.</returns>
-    public static StyleCatalog Load()
-    {
-        using Stream stream = typeof(StyleCatalog).Assembly.GetManifestResourceStream("templates.json")
-            ?? throw new InvalidOperationException("The embedded templates.json is missing.");
-        using StreamReader reader = new(stream);
-        return Parse(reader.ReadToEnd());
-    }
+    /// <summary>Gets what to do when there is no style: <see cref="Problem"/>, or else register one.</summary>
+    public string WhenEmpty => Problem ?? NothingRegistered;
 
-    /// <summary>Reads a catalog in the format of <c>templates.json</c>.</summary>
-    /// <param name="json">The file's text.</param>
+    /// <summary>Gets a sentence with the styles to choose from, or why there are none.</summary>
+    public string Choices => Styles.Count == 0 ? WhenEmpty : $"Choose one of: {string.Join(", ", Styles.Select(style => style.Key))}.";
+
+    /// <summary>Gets the catalog with no style.</summary>
+    public static StyleCatalog Empty { get; } = new([]);
+
+    /// <summary>Reads a catalog from JSON, as the portal serves it.</summary>
+    /// <param name="json">The JSON.</param>
     /// <returns>The catalog.</returns>
     /// <exception cref="FormatException">The text is not a usable catalog.</exception>
     public static StyleCatalog Parse(string json)
@@ -121,7 +120,7 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
         }
         catch (JsonException exception)
         {
-            throw new FormatException($"templates.json cannot be read: {exception.Message}", exception);
+            throw new FormatException($"The template catalog cannot be read: {exception.Message}", exception);
         }
 
         bool complete = catalog?.Styles is { } styles && styles.All(style =>
@@ -129,12 +128,12 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
             && style.Options.All(option => option is { Name: not null, Values: not null, Default: not null }));
         if (!complete)
         {
-            throw new FormatException("templates.json has no list of styles, or a style without all of its fields.");
+            throw new FormatException("The template catalog has no list of styles, or a style without all of its fields.");
         }
 
         return catalog!.Styles.Select(style => style.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == catalog.Styles.Count
             ? catalog
-            : throw new FormatException("templates.json has the same style key more than once.");
+            : throw new FormatException("The template catalog has the same style key more than once.");
     }
 
     /// <summary>
@@ -149,13 +148,12 @@ public sealed partial record StyleCatalog(IReadOnlyList<Style> Styles)
             : new StyleCatalog([.. Styles.Select(existing => string.Equals(existing.Key, style.Key, StringComparison.OrdinalIgnoreCase) ? style : existing)]);
 
     /// <summary>
-    /// Writes the catalog the way <c>templates.json</c> is laid out, with one option per line, so that a registration
-    /// changes only the lines of its own style.
+    /// Writes the catalog as JSON, with one option per line.
     /// </summary>
-    /// <returns>The file's text, with <c>\n</c> line endings.</returns>
+    /// <returns>The JSON, with <c>\n</c> line endings.</returns>
     public string ToJson() => Styles.Count == 0 ? "{\n  \"styles\": []\n}\n" : $"{{\n  \"styles\": [\n{string.Join(",\n", Styles.Select(StyleJson))}\n  ]\n}}\n";
 
-    /// <summary>Writes one style as it appears in <c>templates.json</c>.</summary>
+    /// <summary>Writes one style as JSON.</summary>
     /// <param name="style">The style.</param>
     /// <returns>The JSON object, indented by four spaces.</returns>
     public static string StyleJson(Style style)

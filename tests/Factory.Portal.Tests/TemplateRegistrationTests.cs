@@ -1,12 +1,10 @@
 using System.Net;
-using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Factory.Cli.Tests;
 using Factory.Core;
 using Factory.Core.Registration;
-using Factory.Portal.Catalog;
 using Factory.Portal.Creation;
+using Factory.Portal.Database;
 using Factory.Portal.GitHub;
 using Factory.Portal.Registration;
 using Factory.Tests;
@@ -23,7 +21,6 @@ namespace Factory.Portal.Tests;
 internal sealed class TemplateRegistrationTests
 {
     private const string Repo = "/repos/Vercuski/SoftwareFactory";
-    private const string CatalogFile = Repo + "/contents/src/Factory.Core/templates.json";
     private const string Address = "https://www.nuget.org/packages/Acme.Hexagonal";
 
     private static readonly TemplateRequest Hexagonal = new("Hexagonal", "Ports and adapters.", Address, "");
@@ -32,17 +29,8 @@ internal sealed class TemplateRegistrationTests
         .Json("/v3/registration5-gz-semver2/acme.hexagonal/index.json", """{"items":[{"@id":"x","items":[{"catalogEntry":{"id":"Acme.Hexagonal","version":"1.2.0","listed":true}}]}]}""")
         .Route("/v3-flatcontainer/acme.hexagonal/1.2.0/acme.hexagonal.1.2.0.nupkg", () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(package) });
 
-    private static string Contents(string text) =>
-        JsonSerializer.Serialize(new { content = Convert.ToBase64String(Encoding.UTF8.GetBytes(text), Base64FormattingOptions.InsertLineBreaks), sha = "file1" });
-
-    private static FakeGitHub Factory(string? catalog = null) => new FakeGitHub()
-        .Json(Repo, FakeGitHub.Repository("SoftwareFactory", "Vercuski"))
-        .Json($"{Repo}/tags?per_page=100", """[{"name":"v1.3.1"},{"name":"v1.3.0"}]""")
-        .Json($"{Repo}/git/ref/heads/main", """{"object":{"sha":"head1"}}""")
-        .Json($"{CatalogFile}?ref=head1", Contents(catalog ?? SampleStyles.Catalog.ToJson()))
-        .Answer(HttpMethod.Post, $"{Repo}/git/refs", "{}")
-        .Answer(HttpMethod.Put, CatalogFile, "{}", HttpStatusCode.OK)
-        .Answer(HttpMethod.Post, $"{Repo}/pulls", """{"number":40,"html_url":"https://github.com/Vercuski/SoftwareFactory/pull/40"}""");
+    private static FakeGitHub Factory() => new FakeGitHub()
+        .Json($"{Repo}/tags?per_page=100", """[{"name":"v1.3.1"},{"name":"v1.3.0"}]""");
 
     private static async Task<T> WithRegistrarAsync<T>(FakeGitHub gallery, FakeGitHub github, Func<TemplateRegistrar, Task<T>> use)
     {
@@ -52,41 +40,7 @@ internal sealed class TemplateRegistrationTests
         GitHubClient.Configure(api, options.Value.GitHub);
         StyleCatalog styles = SampleStyles.Catalog;
         using ServiceGenerator generator = new(styles, NullLogger<ServiceGenerator>.Instance);
-        return await use(new TemplateRegistrar(new NuGetGallery(nuget), generator, new GitHubClient(api, options), styles, options, new InstantTime()));
-    }
-
-    private static JsonElement Body(FakeGitHub github, HttpMethod method, string path) =>
-        JsonElement.Parse(github.Calls.Last(call => call.Method == method && call.Path == path).Body!);
-
-    [Test]
-    public async Task A_new_template_is_proposed_in_a_pull_request_that_only_adds_its_entry()
-    {
-        using FakeGitHub gallery = Gallery(TemplatePackage.Pack());
-        using FakeGitHub github = Factory();
-
-        (TemplateRegistration registration, GitHubPullRequest opened) = await WithRegistrarAsync(gallery, github, async registrar =>
-        {
-            TemplateRegistration checkedForm = await registrar.InspectAsync(Hexagonal, null, CancellationToken.None);
-            return (checkedForm, await registrar.ProposeAsync(checkedForm, CancellationToken.None));
-        });
-
-        StyleCatalog before = SampleStyles.Catalog;
-        JsonElement file = Body(github, HttpMethod.Put, CatalogFile);
-        StyleCatalog after = StyleCatalog.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(file.GetProperty("content").GetString()!)));
-        JsonElement pull = Body(github, HttpMethod.Post, $"{Repo}/pulls");
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(opened.Number, Is.EqualTo(40));
-            Assert.That(registration.CanRegister, Is.True);
-            Assert.That(after.Styles, Has.Count.EqualTo(before.Styles.Count + 1));
-            Assert.That(after.Styles[^1], Has.Property("Key").EqualTo("hexagonal").And.Property("Version").EqualTo("1.2.0"));
-            Assert.That(after.ToJson(), Does.StartWith(before.ToJson()[..^"\n  ]\n}\n".Length]));
-            Assert.That(file.GetProperty("sha").GetString(), Is.EqualTo("file1"), "GitHub refuses the write if the file changed.");
-            Assert.That(file.GetProperty("branch").GetString(), Is.EqualTo("templates/hexagonal-1.2.0"));
-            Assert.That(Body(github, HttpMethod.Post, $"{Repo}/git/refs").GetProperty("ref").GetString(), Is.EqualTo("refs/heads/templates/hexagonal-1.2.0"));
-            Assert.That(pull.GetProperty("base").GetString(), Is.EqualTo("main"));
-            Assert.That(pull.GetProperty("body").GetString(), Does.Contain("Spec Kit preset").And.Contain("Recommended changes"));
-        }
+        return await use(new TemplateRegistrar(new NuGetGallery(nuget), generator, new GitHubClient(api, options), styles, options));
     }
 
     [Test]
@@ -104,64 +58,25 @@ internal sealed class TemplateRegistrationTests
     }
 
     [Test]
-    public async Task A_template_with_required_changes_is_never_proposed()
+    public async Task Without_sign_in_a_template_that_runs_something_is_refused()
     {
-        using FakeGitHub gallery = Gallery(TemplatePackage.Pack(("content/.template.config/template.json", TemplatePackage.TemplateJson(sourceName: "null"))));
+        using FakeGitHub gallery = Gallery(TemplatePackage.Pack(("content/.template.config/template.json", TemplatePackage.TemplateJson(
+            extra: "\"postActions\": [ { \"actionId\": \"210D431B-A78B-4D2F-B762-4ED3E3EA9025\" } ],"))));
         using FakeGitHub github = Factory();
 
-        await WithRegistrarAsync(gallery, github, async registrar =>
-        {
-            TemplateRegistration registration = await registrar.InspectAsync(Hexagonal, "acme", CancellationToken.None);
-            Assert.That(registration.CanRegister, Is.False);
-            Assert.That(async () => await registrar.ProposeAsync(registration, CancellationToken.None), Throws.TypeOf<RegistrationException>());
-            return true;
-        });
+        (TemplateRegistration anonymous, TemplateRegistration signedIn) = await WithRegistrarAsync(gallery, github, async registrar =>
+            (await registrar.InspectAsync(Hexagonal, null, CancellationToken.None), await registrar.InspectAsync(Hexagonal, "octocat", CancellationToken.None)));
 
-        Assert.That(github.Calls.Where(call => call.Method != HttpMethod.Get), Is.Empty);
+        Assert.That(anonymous.CanRegister, Is.False);
+        Assert.That(signedIn.CanRegister, Is.True);
     }
 
-    [Test]
-    public async Task Registering_what_is_there_already_opens_nothing()
-    {
-        using FakeGitHub gallery = Gallery(TemplatePackage.Pack());
-        using FakeGitHub first = Factory();
-        string catalog = await WithRegistrarAsync(gallery, first, async registrar =>
-        {
-            await registrar.ProposeAsync(await registrar.InspectAsync(Hexagonal, null, CancellationToken.None), CancellationToken.None);
-            return Encoding.UTF8.GetString(Convert.FromBase64String(Body(first, HttpMethod.Put, CatalogFile).GetProperty("content").GetString()!));
-        });
-        using FakeGitHub again = Gallery(TemplatePackage.Pack());
-        using FakeGitHub second = Factory(catalog);
-
-        await WithRegistrarAsync(again, second, async registrar =>
-        {
-            TemplateRegistration registration = await registrar.InspectAsync(Hexagonal, null, CancellationToken.None);
-            Assert.That(async () => await registrar.ProposeAsync(registration, CancellationToken.None), Throws.TypeOf<RegistrationException>().With.Message.Contains("already registered"));
-            return true;
-        });
-
-        Assert.That(second.Calls.Where(call => call.Method != HttpMethod.Get), Is.Empty);
-    }
-
-    [TestCase("""[{"number":39,"html_url":"https://github.com/Vercuski/SoftwareFactory/pull/39"}]""", 39)]
-    [TestCase("[]", 40)]
-    public async Task A_branch_that_exists_leads_to_its_pull_request_or_a_new_branch(string pulls, int expected)
-    {
-        using FakeGitHub gallery = Gallery(TemplatePackage.Pack());
-        int branches = 0;
-        using FakeGitHub github = Factory()
-            .Json($"{Repo}/pulls?state=open&head=Vercuski%3Atemplates%2Fhexagonal-1.2.0", pulls)
-            .Route($"POST {Repo}/git/refs", () => new HttpResponseMessage(branches++ == 0 ? HttpStatusCode.UnprocessableEntity : HttpStatusCode.Created) { Content = new StringContent("{}") });
-
-        GitHubPullRequest opened = await WithRegistrarAsync(gallery, github, async registrar =>
-            await registrar.ProposeAsync(await registrar.InspectAsync(Hexagonal, null, CancellationToken.None), CancellationToken.None));
-
-        Assert.That(opened.Number, Is.EqualTo(expected));
-    }
-
-    private static WebApplicationFactory<Program> Portal(FakeGitHub github, FakeGitHub gallery) =>
+    private static WebApplicationFactory<Program> Portal(FakeGitHub github, FakeGitHub gallery, FakeDatabase? database = null) =>
         PortalPagesTests.Portal(github).WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.AddHttpClient<NuGetGallery>().ConfigurePrimaryHttpMessageHandler(() => gallery)));
+        {
+            services.AddHttpClient<NuGetGallery>().ConfigurePrimaryHttpMessageHandler(() => gallery);
+            services.AddSingleton<IConfigurationDatabase>(database ?? FakeDatabase.WithSamples());
+        }));
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, params (string Name, string Value)[] fields)
     {
@@ -172,25 +87,57 @@ internal sealed class TemplateRegistrationTests
     }
 
     [Test]
-    public async Task The_form_leads_to_a_report_and_without_sign_in_to_no_pull_request()
+    public async Task From_an_empty_factory_a_template_is_registered_used_and_removed_without_a_pull_request()
     {
+        FakeDatabase database = new();
         using FakeGitHub gallery = Gallery(TemplatePackage.Pack());
         using FakeGitHub github = PortalPagesTests.Acme();
-        using WebApplicationFactory<Program> portal = Portal(github, gallery);
+        using WebApplicationFactory<Program> portal = Portal(github, gallery, database);
         using HttpClient client = portal.CreateClient();
+        Uri catalog = new(LiveStyleCatalog.PortalPath, UriKind.Relative);
 
+        string nothing = await client.GetStringAsync(catalog);
         using HttpResponseMessage response = await PostAsync(client, "/templates/inspect", ("name", "Hex <b>"), ("description", "Ports."), ("package", Address), ("key", ""));
-        string page = await response.Content.ReadAsStringAsync();
+        string report = await response.Content.ReadAsStringAsync();
+        bool early = database.Styles.Count > 0;
         string id = response.RequestMessage!.RequestUri!.Segments[^1];
-        using HttpResponseMessage proposed = await PostAsync(client, "/templates/propose", ("report", id));
+        using HttpResponseMessage saved = await PostAsync(client, "/templates/save", ("report", id));
+        string savedPage = await saved.Content.ReadAsStringAsync();
+        string create = await client.GetStringAsync(new Uri("/create", UriKind.Relative));
+        string served = await client.GetStringAsync(catalog);
+        using HttpResponseMessage removed = await PostAsync(client, "/templates/remove", ("key", "hexagonal"));
+        string removedPage = await removed.Content.ReadAsStringAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(page, Does.Contain("Acme.Hexagonal 1.2.0").And.Contain("The factory can use this template").And.Contain("nobody is signed in"));
-            Assert.That(page, Does.Not.Contain("Hex <b>").And.Not.Contain("Open pull request</button>"));
-            Assert.That(await proposed.Content.ReadAsStringAsync(), Does.Contain("needs GitHub sign-in"));
+            Assert.That(StyleCatalog.Parse(nothing).Styles, Is.Empty);
+            Assert.That(report, Does.Contain("Acme.Hexagonal 1.2.0").And.Contain("The factory can use this template").And.Contain("Register the template</button>"));
+            Assert.That(report, Does.Not.Contain("Hex <b>"));
+            Assert.That(early, Is.False, "Checking a package registers nothing.");
+            Assert.That(savedPage, Does.Contain("is registered, with its settings"));
+            Assert.That(create, Does.Contain("Use hexagonal"));
+            Assert.That(StyleCatalog.Parse(served).Find("hexagonal"), Has.Property("Version").EqualTo("1.2.0").And.Property("Name").EqualTo("Hex <b>"));
+            Assert.That(removedPage, Does.Contain("None is registered yet."));
+            Assert.That(StyleCatalog.Parse(await client.GetStringAsync(catalog)).Styles, Is.Empty);
             Assert.That(github.Calls.Where(call => call.Method != HttpMethod.Get), Is.Empty);
         }
+    }
+
+    [Test]
+    public async Task A_key_taken_since_the_check_is_refused()
+    {
+        FakeDatabase database = new();
+        using FakeGitHub gallery = Gallery(TemplatePackage.Pack());
+        using FakeGitHub github = PortalPagesTests.Acme();
+        using WebApplicationFactory<Program> portal = Portal(github, gallery, database);
+        using HttpClient client = portal.CreateClient();
+        using HttpResponseMessage response = await PostAsync(client, "/templates/inspect", ("name", "Hex"), ("description", "Ports."), ("package", Address), ("key", ""));
+        database.Styles.Add(new Style("hexagonal", "Other", "Other.", "Acme.Other", "1", "other", []));
+
+        using HttpResponseMessage saved = await PostAsync(client, "/templates/save", ("report", response.RequestMessage!.RequestUri!.Segments[^1]));
+
+        Assert.That(await saved.Content.ReadAsStringAsync(), Does.Contain("The template was not saved."));
+        Assert.That(database.Styles.Single().PackageId, Is.EqualTo("Acme.Other"));
     }
 
     [Test]
@@ -209,41 +156,42 @@ internal sealed class TemplateRegistrationTests
     }
 
     [Test]
-    public async Task A_merged_registration_shows_up_on_the_create_page_and_an_unreadable_catalog_is_said_to_be()
+    public async Task Templates_that_cannot_be_read_are_said_to_be_and_the_last_ones_stay()
     {
-        string merged = SampleStyles.Catalog.With(new Style("hexagonal", "Hexagonal", "Ports.", "Acme.Hexagonal", "1.2.0", "hexagonal", [])).ToJson();
+        FakeDatabase database = FakeDatabase.WithSamples();
         using FakeGitHub gallery = new();
         using FakeGitHub github = PortalPagesTests.Acme();
-        using WebApplicationFactory<Program> portal = Portal(github, gallery);
+        using WebApplicationFactory<Program> portal = Portal(github, gallery, database);
+        using HttpClient client = portal.CreateClient();
+        await client.GetStringAsync(new Uri("/create", UriKind.Relative));
+
+        database.Problem = "SQL Server is down.";
+        using HttpResponseMessage lost = await client.GetAsync(new Uri("/refresh?to=/create", UriKind.Relative));
+
+        Assert.That(await lost.Content.ReadAsStringAsync(), Does.Contain("could not be read").And.Contain("SQL Server is down.").And.Contain("Use vsca"));
+    }
+
+    [Test]
+    public async Task The_catalog_is_not_served_as_empty_before_the_database_can_be_read()
+    {
+        FakeDatabase database = FakeDatabase.WithSamples();
+        database.Problem = "SQL Server is down.";
+        using FakeGitHub gallery = new();
+        using FakeGitHub github = PortalPagesTests.Acme();
+        using WebApplicationFactory<Program> portal = Portal(github, gallery, database);
         using HttpClient client = portal.CreateClient();
 
-        github.Route("/repos/Vercuski/SoftwareFactory/contents/src/Factory.Core/templates.json", () => new HttpResponseMessage(HttpStatusCode.NotFound));
-        string before = await client.GetStringAsync(new Uri("/create", UriKind.Relative));
-        github.File("Vercuski/SoftwareFactory", "src/Factory.Core/templates.json", merged);
-        string cached = await client.GetStringAsync(new Uri("/create", UriKind.Relative));
-        using HttpResponseMessage refresh = await client.GetAsync(new Uri("/refresh?to=/create", UriKind.Relative));
-        string after = await refresh.Content.ReadAsStringAsync();
-        string form = await client.GetStringAsync(new Uri("/create/hexagonal", UriKind.Relative));
-        github.Route("/repos/Vercuski/SoftwareFactory/contents/src/Factory.Core/templates.json", () => new HttpResponseMessage(HttpStatusCode.NotFound));
-        using HttpResponseMessage lost = await client.GetAsync(new Uri("/refresh?to=/create", UriKind.Relative));
-        string kept = await lost.Content.ReadAsStringAsync();
+        using HttpResponseMessage response = await client.GetAsync(new Uri(LiveStyleCatalog.PortalPath, UriKind.Relative));
 
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(before, Does.Contain("could not be read").And.Not.Contain("Use hexagonal"));
-            Assert.That(cached, Does.Not.Contain("Use hexagonal"));
-            Assert.That(after, Does.Contain("Use hexagonal").And.Not.Contain("could not be read"));
-            Assert.That(form, Does.Contain("Create a hexagonal service"));
-            Assert.That(kept, Does.Contain("could not be read").And.Contain("Use vsca").And.Contain("Use hexagonal"), "The last catalog that could be read stays.");
-        }
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
     }
 
     [Test]
     public async Task With_nothing_registered_the_pages_lead_to_the_form_and_services_are_still_listed()
     {
         using FakeGitHub gallery = new();
-        using FakeGitHub github = PortalPagesTests.Acme().File("Vercuski/SoftwareFactory", "src/Factory.Core/templates.json", "{ \"styles\": [] }");
-        using WebApplicationFactory<Program> portal = Portal(github, gallery);
+        using FakeGitHub github = PortalPagesTests.Acme();
+        using WebApplicationFactory<Program> portal = Portal(github, gallery, new FakeDatabase());
         using HttpClient client = portal.CreateClient();
 
         string create = await client.GetStringAsync(new Uri("/create", UriKind.Relative));
@@ -258,19 +206,6 @@ internal sealed class TemplateRegistrationTests
             Assert.That(services, Does.Contain("Acme.Orders"));
             Assert.That(service, Does.Contain("is not in the factory&#x27;s catalog"));
         }
-    }
-
-    [Test]
-    public async Task The_first_template_is_proposed_to_an_empty_catalog()
-    {
-        using FakeGitHub gallery = Gallery(TemplatePackage.Pack());
-        using FakeGitHub github = Factory("{\n  \"styles\": []\n}\n");
-
-        await WithRegistrarAsync(gallery, github, async registrar =>
-            await registrar.ProposeAsync(await registrar.InspectAsync(Hexagonal, null, CancellationToken.None), CancellationToken.None));
-
-        string written = Encoding.UTF8.GetString(Convert.FromBase64String(Body(github, HttpMethod.Put, CatalogFile).GetProperty("content").GetString()!));
-        Assert.That(StyleCatalog.Parse(written).Styles.Select(style => style.Key), Is.EqualTo(new[] { "hexagonal" }));
     }
 
     [Test]
@@ -290,7 +225,7 @@ internal sealed class TemplateRegistrationTests
         }
     }
 
-    [TestCaseSource(typeof(SampleStyles), nameof(SampleStyles.SampleAndShipped))]
+    [TestCaseSource(typeof(SampleStyles), nameof(SampleStyles.Styles))]
     [Category("EndToEnd")]
     public async Task The_factorys_templates_create_a_service_with_every_option_given(Style style)
     {

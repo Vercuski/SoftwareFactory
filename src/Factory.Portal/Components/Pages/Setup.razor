@@ -1,6 +1,5 @@
 @page "/setup"
 @inject DatabaseSetup Database
-@inject StyleCatalog Styles
 
 <PageTitle>Database · Software Factory</PageTitle>
 
@@ -99,6 +98,6 @@ else
             <pre class="border rounded p-3 user-select-all">@DatabaseScripts.CreateDatabase(connection)</pre>
             <h2 class="h5 mt-4">2. Create the tables and their first rows</h2>
             <p class="form-text mb-1">Run it as an owner of the new database. Click the script to select it, or <a href="setup/2-create-schema.sql" download>download it</a>.</p>
-            <pre class="border rounded p-3 user-select-all" style="max-height: 28rem">@DatabaseScripts.CreateSchema(connection, Styles)</pre>
+            <pre class="border rounded p-3 user-select-all" style="max-height: 28rem">@DatabaseScripts.CreateSchema(connection)</pre>
         </div>;
 }

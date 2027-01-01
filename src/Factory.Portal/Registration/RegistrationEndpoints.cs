@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
+using Factory.Core;
 using Factory.Core.Registration;
 using Factory.Portal.Auth;
+using Factory.Portal.Catalog;
 using Factory.Portal.Database;
 using Factory.Portal.GitHub;
 using Microsoft.AspNetCore.Mvc;
@@ -84,21 +86,26 @@ public static class RegistrationEndpoints
     }
 
     /// <summary>
-    /// Maps <c>POST /templates/inspect</c>, which checks a package and goes to its report,
-    /// <c>POST /templates/configure</c>, which saves its settings in the database, and <c>POST /templates/propose</c>,
-    /// which does that and opens the pull request, and needs a signed-in user.
+    /// Maps <c>POST /templates/inspect</c>, which checks a package and goes to its report, <c>POST /templates/save</c>,
+    /// which registers it with its settings, and <c>POST /templates/remove</c>.
     /// </summary>
     /// <param name="endpoints">The app.</param>
     /// <param name="options">The portal settings, as configured at startup.</param>
     /// <returns>The app.</returns>
     public static IEndpointRouteBuilder MapTemplateRegistration(this IEndpointRouteBuilder endpoints, PortalOptions options)
     {
-        endpoints.MapPost("/templates/inspect", InspectAsync).DisableRequestTimeout();
-        endpoints.MapPost("/templates/configure", ConfigureAsync);
-        IEndpointConventionBuilder propose = endpoints.MapPost("/templates/propose", ProposeAsync).DisableRequestTimeout();
+        IEndpointConventionBuilder[] forms =
+        [
+            endpoints.MapPost("/templates/inspect", InspectAsync).DisableRequestTimeout(),
+            endpoints.MapPost("/templates/save", SaveAsync),
+            endpoints.MapPost("/templates/remove", RemoveAsync),
+        ];
         if (options.SignInConfigured)
         {
-            propose.RequireAuthorization(PortalAuthentication.AllowedLoginPolicy);
+            foreach (IEndpointConventionBuilder form in forms)
+            {
+                form.RequireAuthorization(PortalAuthentication.AllowedLoginPolicy);
+            }
         }
 
         return endpoints;
@@ -127,65 +134,57 @@ public static class RegistrationEndpoints
         }
     }
 
-    private static async Task<IResult> ConfigureAsync(
-        [FromForm] IFormCollection form, RegistrationReports reports, SettingsStore settings, GitHubAccess access, CancellationToken cancellationToken)
+    private static async Task<IResult> SaveAsync(
+        [FromForm] IFormCollection form, RegistrationReports reports, SettingsStore settings, CurrentStyles styles, GitHubAccess access, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(form[ReportField].ToString(), out Guid id) || reports.Find(id, access.Login) is not { } registration)
         {
             return Results.LocalRedirect($"{Page}?error={Uri.EscapeDataString("That report has expired. Check the package again.")}");
         }
 
-        return await SaveSettingsAsync(form, registration, settings, access, cancellationToken).ConfigureAwait(false) is { } problem
-            ? Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString(problem)}")
-            : Results.LocalRedirect($"{Page}/{id}?saved=true");
-    }
-
-    private static async Task<string?> SaveSettingsAsync(
-        IFormCollection form, TemplateRegistration registration, SettingsStore settings, GitHubAccess access, CancellationToken cancellationToken)
-    {
+        string? problem;
         if (!registration.CanRegister)
         {
-            return "The report has required changes, so this template cannot be registered yet.";
+            problem = "The report has required changes, so this template cannot be registered yet.";
+        }
+        else
+        {
+            try
+            {
+                // Against the templates as they are now: another one may have taken the key since the package was checked.
+                styles.Expire();
+                await styles.RefreshAsync(cancellationToken).ConfigureAwait(false);
+                problem = styles.Problem;
+                if (problem is null)
+                {
+                    TemplateRequest request = registration.Request;
+                    Style style = StyleRegistration.Create(registration.Inspection, request.Name, request.Description, registration.Style!.Key, styles.Catalog);
+                    await settings.SaveTemplateAsync(style, registration.Inspection.Settings, SettingInput.Read(form), access.Login, cancellationToken).ConfigureAwait(false);
+                    styles.Expire();
+                }
+            }
+            catch (Exception exception) when (exception is SettingsException or DatabaseUnavailableException or RegistrationException)
+            {
+                problem = exception.Message;
+            }
         }
 
-        try
-        {
-            await settings.SaveTemplateAsync(registration.Style!, registration.Inspection.Settings, SettingInput.Read(form), access.Login, cancellationToken).ConfigureAwait(false);
-            return null;
-        }
-        catch (Exception exception) when (exception is SettingsException or DatabaseUnavailableException)
-        {
-            return $"The settings were not saved. {exception.Message}";
-        }
+        return problem is null
+            ? Results.LocalRedirect($"{Page}/{id}?saved=true")
+            : Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString($"The template was not saved. {problem}")}");
     }
 
-    private static async Task<IResult> ProposeAsync(
-        [FromForm] IFormCollection form, TemplateRegistrar registrar, RegistrationReports reports, SettingsStore settings, GitHubAccess access, CancellationToken cancellationToken)
+    private static async Task<IResult> RemoveAsync([FromForm] IFormCollection form, SettingsStore settings, CurrentStyles styles, CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(form[ReportField].ToString(), out Guid id) || reports.Find(id, access.Login) is not { } registration)
-        {
-            return Results.LocalRedirect($"{Page}?error={Uri.EscapeDataString("That report has expired. Check the package again.")}");
-        }
-
-        if (access.Login is null)
-        {
-            return Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString("Opening a pull request needs GitHub sign-in, which is not set up. See docs/portal.md.")}");
-        }
-
-        // First, because saving again does no harm when the pull request fails, and a second pull request would.
-        if (await SaveSettingsAsync(form, registration, settings, access, cancellationToken).ConfigureAwait(false) is { } problem)
-        {
-            return Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString(problem)}");
-        }
-
         try
         {
-            GitHubPullRequest opened = await registrar.ProposeAsync(registration, cancellationToken).ConfigureAwait(false);
-            return Results.LocalRedirect($"{Page}/{id}?opened={opened.Number}&saved=true");
+            await settings.RemoveTemplateAsync(form[KeyField].ToString(), cancellationToken).ConfigureAwait(false);
+            styles.Expire();
+            return Results.LocalRedirect(Page);
         }
-        catch (RegistrationException exception)
+        catch (DatabaseUnavailableException exception)
         {
-            return Results.LocalRedirect($"{Page}/{id}?error={Uri.EscapeDataString(exception.Message)}");
+            return Results.LocalRedirect($"{Page}?error={Uri.EscapeDataString($"The template was not removed. {exception.Message}")}");
         }
     }
 }

@@ -3,20 +3,16 @@ using Factory.Core;
 namespace Factory.Tests;
 
 /// <summary>
-/// The factory's own three templates, as a catalog for tests. The shipped <c>templates.json</c> holds whatever is
-/// registered, which can be nothing, so a test that needs a style takes it from here.
+/// The factory's own three templates, as a catalog for tests. The factory ships with none registered, so a test that
+/// needs a style takes it from here. eng/verify-templates.ps1 verifies these too.
 /// </summary>
 internal static class SampleStyles
 {
     /// <summary>Gets the catalog with vsca, onion and eda.</summary>
     public static StyleCatalog Catalog { get; } = Read();
 
-    /// <summary>
-    /// Gets every sample style and every style in the shipped catalog, so that tests against the real packages cover a
-    /// template from the pull request that registers it on.
-    /// </summary>
-    public static IEnumerable<Style> SampleAndShipped =>
-        Catalog.Styles.Concat(StyleCatalog.Load().Styles).DistinctBy(StyleCatalog.StyleJson);
+    /// <summary>Gets its styles, for test cases.</summary>
+    public static IEnumerable<Style> Styles => Catalog.Styles;
 
     private static StyleCatalog Read()
     {

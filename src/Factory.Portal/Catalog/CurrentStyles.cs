@@ -1,43 +1,45 @@
 using Factory.Core;
-using Factory.Portal.GitHub;
+using Factory.Portal.Database;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 
 namespace Factory.Portal.Catalog;
 
 /// <summary>
-/// The style catalog as it is in the factory's repository, read again every <see cref="PortalOptions.CacheMinutes"/>.
-/// When it cannot be read, the last one that could be stays in use, and before that the one built into the portal.
+/// The templates registered in the configuration database, read again every <see cref="PortalOptions.CacheMinutes"/>
+/// and after each change. When they cannot be read, the last ones that could be stay in use.
 /// </summary>
+/// <param name="setup">Which database to use.</param>
+/// <param name="database">The database.</param>
 /// <param name="options">The portal settings.</param>
 /// <param name="time">The clock.</param>
 /// <param name="logger">The log.</param>
-public sealed partial class CurrentStyles(IOptions<PortalOptions> options, TimeProvider time, ILogger<CurrentStyles> logger) : IDisposable
+public sealed partial class CurrentStyles(
+    DatabaseSetup setup, IConfigurationDatabase database, IOptions<PortalOptions> options, TimeProvider time, ILogger<CurrentStyles> logger) : IDisposable
 {
-    private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim gate = new(1, 1);
-    private volatile StyleCatalog catalog = StyleCatalog.Load();
+    private volatile StyleCatalog catalog = StyleCatalog.Empty;
     private volatile string? problem;
+    private DatabaseConnection? readFrom;
     private long readAgainAt;
 
     /// <summary>Gets the catalog.</summary>
     public StyleCatalog Catalog => catalog;
 
-    /// <summary>Gets why the repository's catalog could not be read the last time, or null.</summary>
+    /// <summary>Gets why the catalog could not be read the last time, or null.</summary>
     public string? Problem => problem;
 
-    /// <summary>Has the next request read the repository again.</summary>
+    /// <summary>Has the next request read the database again.</summary>
     public void Expire() => Interlocked.Exchange(ref readAgainAt, 0);
 
-    /// <summary>Reads the repository's catalog when it is due.</summary>
-    /// <param name="github">The GitHub API, called as the current user.</param>
+    /// <summary>Reads the catalog when it is due.</summary>
     /// <param name="cancellationToken">A token that stops the request.</param>
     /// <returns>A task that completes when <see cref="Catalog"/> is up to date.</returns>
-    public async Task RefreshAsync(GitHubClient github, CancellationToken cancellationToken)
+    public async Task RefreshAsync(CancellationToken cancellationToken)
     {
-        if (!options.Value.LiveTemplates || !Due())
+        if (!setup.Ready || setup.Connection is not { } connection || !Due(connection))
         {
             return;
         }
@@ -45,28 +47,34 @@ public sealed partial class CurrentStyles(IOptions<PortalOptions> options, TimeP
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!Due())
+            if (!Due(connection))
             {
                 return;
             }
 
-            string repository = options.Value.FactoryRepository;
-            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(ReadTimeout);
+            // Before the read, so that a change made while it runs is read by the next request.
+            ReadAgainIn(TimeSpan.FromMinutes(options.Value.CacheMinutes));
+            if (!ReferenceEquals(readFrom, connection))
+            {
+                catalog = StyleCatalog.Empty;
+                readFrom = connection;
+            }
+
             try
             {
-                string json = await github.GetFileAsync(repository, LiveStyleCatalog.RepositoryPath, timeout.Token).ConfigureAwait(false)
-                    ?? throw new FormatException($"{repository} has no {LiveStyleCatalog.RepositoryPath}.");
-                catalog = StyleCatalog.Parse(json);
+                catalog = new StyleCatalog(await database.ReadStylesAsync(connection, cancellationToken).ConfigureAwait(false));
                 problem = null;
-                ReadAgainIn(TimeSpan.FromMinutes(options.Value.CacheMinutes));
             }
-            catch (Exception exception) when (exception is GitHubApiException or HttpRequestException or FormatException
-                || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            catch (DatabaseUnavailableException exception)
             {
-                LogUnreadable(repository, exception.Message);
-                problem = $"The current templates could not be read from {repository}, so this list may be out of date. {exception.Message}";
+                LogUnreadable(exception.Message);
+                problem = $"The registered templates could not be read from the database, so this list may be out of date. {exception.Message}";
                 ReadAgainIn(RetryAfter);
+            }
+            catch (OperationCanceledException)
+            {
+                Expire();
+                throw;
             }
         }
         finally
@@ -78,20 +86,21 @@ public sealed partial class CurrentStyles(IOptions<PortalOptions> options, TimeP
     /// <inheritdoc/>
     public void Dispose() => gate.Dispose();
 
-    private bool Due() => time.GetUtcNow().UtcTicks >= Interlocked.Read(ref readAgainAt);
+    private bool Due(DatabaseConnection connection) =>
+        !ReferenceEquals(readFrom, connection) || time.GetUtcNow().UtcTicks >= Interlocked.Read(ref readAgainAt);
 
     private void ReadAgainIn(TimeSpan delay) => Interlocked.Exchange(ref readAgainAt, (time.GetUtcNow() + delay).UtcTicks);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the template catalog from {Repository}: {Reason}")]
-    private partial void LogUnreadable(string repository, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the registered templates: {Reason}")]
+    private partial void LogUnreadable(string reason);
 }
 
-/// <summary>Keeps <see cref="CurrentStyles"/> up to date.</summary>
-public static class CurrentStylesMiddleware
+/// <summary>Keeps <see cref="CurrentStyles"/> up to date, and serves it to the command and the MCP server.</summary>
+public static class CurrentStylesExtensions
 {
     /// <summary>
     /// Reads the catalog, when it is due, before a page or form is handled. Endpoints open to anyone (static files,
-    /// the health check, sign-in) do not use it. It goes after authorization, so visitors cause no requests to GitHub.
+    /// the health check, sign-in) do not use it. It goes after authorization.
     /// </summary>
     /// <param name="app">The app.</param>
     /// <returns>The app builder.</returns>
@@ -100,10 +109,33 @@ public static class CurrentStylesMiddleware
         {
             if (context.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null)
             {
-                await context.RequestServices.GetRequiredService<CurrentStyles>()
-                    .RefreshAsync(context.RequestServices.GetRequiredService<GitHubClient>(), context.RequestAborted).ConfigureAwait(false);
+                await context.RequestServices.GetRequiredService<CurrentStyles>().RefreshAsync(context.RequestAborted).ConfigureAwait(false);
             }
 
             await next(context).ConfigureAwait(false);
         });
+
+    /// <summary>
+    /// Maps the catalog as JSON. It is open to anyone who reaches the portal, because the command and the MCP server
+    /// cannot sign in; it names public packages and holds no settings.
+    /// </summary>
+    /// <param name="endpoints">The app.</param>
+    /// <returns>The app.</returns>
+    public static IEndpointRouteBuilder MapStyleCatalog(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet(LiveStyleCatalog.PortalPath, async (DatabaseSetup setup, CurrentStyles styles, CancellationToken cancellationToken) =>
+        {
+            if (await setup.EnsureAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await styles.RefreshAsync(cancellationToken).ConfigureAwait(false);
+                if (styles.Problem is null || styles.Catalog.Styles.Count > 0)
+                {
+                    return Results.Text(styles.Catalog.ToJson(), "application/json");
+                }
+            }
+
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }).AllowAnonymous();
+        return endpoints;
+    }
 }
