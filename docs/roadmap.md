@@ -60,8 +60,7 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
   discovery, mesh and telemetry backend, each behind an interface
   ([Microservice.Template](https://github.com/Vercuski/Microservice.Template)).
 - [x] Spec Kit preset (`spec-kit/factory-microservice`) and the cases in `eng/verify-templates.ps1`.
-- [ ] Publish `Vercuski.Microservice.Templates` to nuget.org, pin it in `tests/Shared/sample-styles.json` and register it
-  on the portal as `microservice`.
+- [x] `Vercuski.Microservice.Templates` is published to nuget.org (1.0.0) and pinned in `tests/Shared/sample-styles.json`.
 - [ ] The generated `AGENTS.md` names the preset's `specify` commands.
 
 ## Phase 3: delivery pipeline

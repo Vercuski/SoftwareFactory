@@ -3,12 +3,12 @@ using Factory.Core;
 namespace Factory.Tests;
 
 /// <summary>
-/// The factory's own three templates, as a catalog for tests. The factory ships with none registered, so a test that
+/// The factory's own four templates, as a catalog for tests. The factory ships with none registered, so a test that
 /// needs a style takes it from here. eng/verify-templates.ps1 verifies these too.
 /// </summary>
 internal static class SampleStyles
 {
-    /// <summary>Gets the catalog with vsca, onion and eda.</summary>
+    /// <summary>Gets the catalog with vsca, onion, eda and microservice.</summary>
     public static StyleCatalog Catalog { get; } = Read();
 
     /// <summary>Gets its styles, for test cases.</summary>
