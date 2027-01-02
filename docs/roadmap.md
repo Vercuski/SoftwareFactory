@@ -54,6 +54,16 @@ Backstage's format so that moving to Backstage later stays possible ([details](p
 - [x] Spec Kit preset (`spec-kit/factory-eda`).
 - [x] The generated `AGENTS.md` names the preset's `specify` commands (1.0.2, with the preset of factory `v1.3.0`).
 
+## Fourth style: microservice
+
+- [x] Template with a choice of API, data access, database, broker, cache, sign-in, secret store, gateway, service
+  discovery, mesh and telemetry backend, each behind an interface
+  ([Microservice.Template](https://github.com/Vercuski/Microservice.Template)).
+- [x] Spec Kit preset (`spec-kit/factory-microservice`) and the cases in `eng/verify-templates.ps1`.
+- [ ] Publish `Vercuski.Microservice.Templates` to nuget.org, pin it in `tests/Shared/sample-styles.json` and register it
+  on the portal as `microservice`.
+- [ ] The generated `AGENTS.md` names the preset's `specify` commands.
+
 ## Phase 3: delivery pipeline
 
 - [x] Reusable workflows: `dotnet-ci.yml` (build, architecture tests, coverage, vulnerability audit, CodeQL),

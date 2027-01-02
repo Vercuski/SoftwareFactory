@@ -93,6 +93,7 @@ internal sealed class StyleRegistrationTests
     [TestCase("Vercuski.OnionArch.Templates", "onionarch", "registered as 'onion'")]
     [TestCase("Acme.Hexagonal", "onion", "belongs to Vercuski.OnionArch.Templates")]
     [TestCase("Vercuski.EventDriven.Templates", "vsca", "registered as 'eda'")]
+    [TestCase("Acme.Services", "microservice", "belongs to Vercuski.Microservice.Templates")]
     public void A_key_that_services_record_is_kept_for_its_package_when_nothing_is_registered(string package, string key, string reason) =>
         Assert.That(
             () => StyleRegistration.Create(Inspected(package, "x"), "Name", "Description", key, new StyleCatalog([])),
