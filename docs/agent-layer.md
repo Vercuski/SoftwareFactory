@@ -59,7 +59,7 @@ The package is on [nuget.org](https://www.nuget.org/packages/Vercuski.Factory.Mc
 
 ## Agent files
 
-`dotnet new vsca`, `dotnet new onionarch` and `dotnet new eda` take `--agents`:
+`dotnet new vsca`, `dotnet new onionarch`, `dotnet new eda` and `dotnet new microservice` take `--agents`:
 
 | Value | Generates |
 | --- | --- |
@@ -73,13 +73,13 @@ with: the data access and database, the Aspire projects, the shared packages, th
 `--source-generators`, a deployment section only with `--ci github`, and in onion the hosts, samples and tests that
 exist. The skills follow the same options:
 
-| Skill | vsca | onion | eda |
-| --- | --- | --- | --- |
-| `add-feature-slice` / `add-use-case` | always | always | always |
-| `add-endpoint` | always | with the API host | no: `add-feature-slice` covers it |
-| `add-event` | no | no | always |
-| `add-ef-migration` | with EF Core | with EF Core | always |
-| `fix-analyzer-findings` | with `--source-generators` | with `--source-generators` | with `--source-generators` |
+| Skill | vsca | onion | eda | microservice |
+| --- | --- | --- | --- | --- |
+| `add-feature-slice` / `add-use-case` | always | always | always | always |
+| `add-endpoint` | always | with the API host | no: `add-feature-slice` covers it | no: `add-use-case` covers it |
+| `add-event` | no | no | always | no: see `AGENTS.md` |
+| `add-ef-migration` | with EF Core | with EF Core | always | with EF Core, except on MongoDB |
+| `fix-analyzer-findings` | with `--source-generators` | with `--source-generators` | with `--source-generators` | with `--source-generators` |
 
 ### One source of truth: the templates
 

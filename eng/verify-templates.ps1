@@ -116,9 +116,11 @@ function Test-Pipeline([string] $Output, [string[]] $Options) {
     $compose = Join-Path $Output 'deploy' 'docker-compose.yml'
     if (-not (Test-Path $compose)) { return "pipeline pins $refs; no deploy/docker-compose.yml" }
     $envFile = Join-Path $Output 'deploy' '.env.verify'
-    # What DEPLOY_ENV_FILE would add: the database password, and the Azure Service Bus connection string an eda
-    # service with --queue AzureServiceBus needs (the RabbitMQ one runs its broker in the compose file).
-    "API_IMAGE=ghcr.io/acme/verify:sha-0`nDB_PASSWORD=Verify-only-1x`nQUEUE_CONNECTION=Endpoint=sb://verify.servicebus.windows.net/" |
+    # What the pipeline and DEPLOY_ENV_FILE would add: the images, the database password, the Azure Service Bus connection
+    # string an eda service with --queue AzureServiceBus needs (the RabbitMQ one runs its broker in the compose file), and
+    # the broker password of a microservice.
+    "API_IMAGE=ghcr.io/acme/verify:sha-0`nGATEWAY_IMAGE=ghcr.io/acme/verify-gateway:sha-0`nDB_PASSWORD=Verify-only-1x`n" +
+        "QUEUE_CONNECTION=Endpoint=sb://verify.servicebus.windows.net/`nBROKER_PASSWORD=Verify-only-1x" |
         Set-Content $envFile
     # -Force: on Linux a dot-file counts as hidden, and Remove-Item refuses hidden items without it.
     try {
@@ -163,7 +165,7 @@ function Test-AgentFiles([string] $Output, [string[]] $Options) {
         }
     }
     $leaks = @(Get-ChildItem $Output -Include AGENTS.md, CLAUDE.md, SKILL.md, .mcp.json -Recurse -Force |
-        Select-String -Pattern '\.\./|src/Factory|agents/(vsca|onion|eda)|<Service>|<!--#')
+        Select-String -Pattern '\.\./|src/Factory|agents/(vsca|onion|eda|microservice)|<Service>|<!--#')
     if ($leaks) { return "agent files refer to the factory or keep template markers: $($leaks[0])" }
     $script:agentsNote = "agent files: $($skills.Count) skills, $($listed.Count) rules"
 }
@@ -233,13 +235,28 @@ $allCases = foreach ($item in $styles) {
             Options = @('--ci', 'github', '--queue', 'AzureServiceBus', '--database', 'MySql')
         }
     }
+    # A few of the microservice's many choices. Its repository checks every pair of them each night.
+    if ($item.key -eq 'microservice') {
+        [pscustomobject]@{
+            Key = 'microservice-grpc-postgresql-kafka'; Item = $item
+            Options = @('--api', 'Grpc', '--database', 'PostgreSql', '--broker', 'Kafka')
+        }
+        [pscustomobject]@{
+            Key = 'microservice-graphql-mongodb-aspire'; Item = $item
+            Options = @('--api', 'GraphQl', '--database', 'MongoDb', '--aspire', 'true')
+        }
+        [pscustomobject]@{
+            Key = 'microservice-ci-rabbitmq-gateway'; Item = $item
+            Options = @('--ci', 'github', '--broker', 'RabbitMq', '--gateway', 'Yarp')
+        }
+    }
 }
 
 $cases = @($allCases | Where-Object { Test-CaseOptions $_.Item $_.Options })
 $skipped = @($allCases | Where-Object { -not (Test-CaseOptions $_.Item $_.Options) })
 
 # The factory's own templates have every option, so a case of theirs that would be skipped is a mistake in the catalog.
-$lost = @($skipped | Where-Object { $_.Item.key -in 'vsca', 'onion', 'eda' })
+$lost = @($skipped | Where-Object { $_.Item.key -in 'vsca', 'onion', 'eda', 'microservice' })
 if ($lost) { throw "The catalog lacks options these cases need: $(($lost | ForEach-Object Key) -join ', ')." }
 
 $summary = foreach ($case in $cases) {

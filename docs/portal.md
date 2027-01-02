@@ -103,8 +103,8 @@ one, because existing services would then name a style the factory does not have
 templates, deletes a template and its settings; services created from it keep their own settings and stay as they are.
 
 **The factory's own templates** keep the keys their services already record, whether or not they are registered at the
-moment: `Vercuski.Vertical_Slice-Clean_Architecture.Templates` is `vsca`, `Vercuski.OnionArch.Templates` is `onion` and
-`Vercuski.EventDriven.Templates` is `eda`. Leave the key empty and the portal fills it in. No other package can take them.
+moment: `Vercuski.Vertical_Slice-Clean_Architecture.Templates` is `vsca`, `Vercuski.OnionArch.Templates` is `onion`,
+`Vercuski.EventDriven.Templates` is `eda` and `Vercuski.Microservice.Templates` is `microservice`. Leave the key empty and the portal fills it in. No other package can take them.
 
 **With nothing registered**, the create page, `factory styles` and the MCP server's `list_styles` say so. Existing
 services still build, deploy and are listed, but their "Template version" check fails until their style is registered.

@@ -22,6 +22,7 @@ public static partial class StyleRegistration
         ["Vercuski.Vertical_Slice-Clean_Architecture.Templates"] = "vsca",
         ["Vercuski.OnionArch.Templates"] = "onion",
         ["Vercuski.EventDriven.Templates"] = "eda",
+        ["Vercuski.Microservice.Templates"] = "microservice",
     };
 
     /// <summary>

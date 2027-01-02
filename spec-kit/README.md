@@ -8,6 +8,7 @@ tasks, implement) as coding agent commands. These presets fit it to services gen
 | [`factory-vsca`](factory-vsca/) | the vsca template (Vertical Slice + Clean Architecture) |
 | [`factory-onion`](factory-onion/) | the Onion template |
 | [`factory-eda`](factory-eda/) | the Event-Driven Architecture template |
+| [`factory-microservice`](factory-microservice/) | the Microservice template |
 
 Each one changes three Spec Kit templates and nothing else (no commands, no scripts):
 
@@ -32,7 +33,8 @@ specify init --here --force --script py --integration claude
 specify preset add --from https://github.com/Vercuski/SoftwareFactory/releases/download/<tag>/factory-vsca.zip
 ```
 
-Use `factory-onion.zip` for an Onion service, `factory-eda.zip` for an event-driven one, and the integration for your agent (`copilot`, `codex`,
+Use `factory-onion.zip` for an Onion service, `factory-eda.zip` for an event-driven one, `factory-microservice.zip` for a microservice,
+and the integration for your agent (`copilot`, `codex`,
 `cursor-agent` and others; `none` for the templates alone). Then run `/speckit-constitution` in the agent: it
 fills in the constitution from the preset's template.
 

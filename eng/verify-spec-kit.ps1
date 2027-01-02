@@ -169,7 +169,7 @@ $styles = @($registered.styles | Where-Object { -not $Style -or $_.key -in $Styl
 if ($Style -and $styles.Count -eq 0) { throw "No style matches '$($Style -join ', ')'." }
 
 $without = @($styles | Where-Object {
-        $_.key -notin 'vsca', 'onion', 'eda' -and -not (Test-Path (Join-Path $presets "factory-$($_.key)" 'preset.yml')) })
+        $_.key -notin 'vsca', 'onion', 'eda', 'microservice' -and -not (Test-Path (Join-Path $presets "factory-$($_.key)" 'preset.yml')) })
 foreach ($item in $without) { Write-Host "SKIP: style $($item.key) has no preset in spec-kit/factory-$($item.key)." }
 $styles = @($styles | Where-Object { $_ -notin $without })
 
@@ -250,6 +250,13 @@ $cases = foreach ($item in $styles) {
             Options = @('--queue', 'AzureServiceBus', '--source-generators', 'true')
         }
     }
+    elseif ($item.key -eq 'microservice') {
+        [pscustomobject]@{ Key = 'microservice-claude'; Item = $item; Options = @() }
+        [pscustomobject]@{
+            Key = 'microservice-claude-grpc-dapper-gen'; Item = $item
+            Options = @('--api', 'Grpc', '--data-access', 'Dapper', '--broker', 'Kafka', '--source-generators', 'true')
+        }
+    }
     else { [pscustomobject]@{ Key = "$($item.key)-claude"; Item = $item; Options = @() } }
 }
 
@@ -258,6 +265,7 @@ $styleSkills = @{
     vsca  = @('add-ef-migration', 'add-endpoint', 'add-feature-slice', 'fix-analyzer-findings')
     onion = @('add-ef-migration', 'add-endpoint', 'add-use-case', 'fix-analyzer-findings')
     eda   = @('add-ef-migration', 'add-event', 'add-feature-slice', 'fix-analyzer-findings')
+    microservice = @('add-ef-migration', 'add-use-case', 'fix-analyzer-findings')
 }
 
 $summary = foreach ($case in $cases) {
