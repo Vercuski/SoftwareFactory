@@ -15,10 +15,12 @@ they are registered under, are:
 | `vsca` | Vertical Slice + Clean Architecture | You want a focused API where each feature lives in one file |
 | `onion` | Onion Architecture with CQRS | You want strict layers, or API, Blazor and console hosts over one core |
 | `eda` | Event-Driven Architecture | Your services should talk through events on RabbitMQ or Azure Service Bus |
+| `microservice` | Microservice in layers | You want to choose the API, database, broker and platform, and to swap them later |
 
 The templates are [Vertical Slice + Clean Architecture](https://www.nuget.org/packages/Vercuski.Vertical_Slice-Clean_Architecture.Templates/),
-[Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/)
-and [Event-Driven Architecture](https://www.nuget.org/packages/Vercuski.EventDriven.Templates/).
+[Onion Architecture](https://www.nuget.org/packages/Vercuski.OnionArch.Templates/),
+[Event-Driven Architecture](https://www.nuget.org/packages/Vercuski.EventDriven.Templates/)
+and [Microservice](https://www.nuget.org/packages/Vercuski.Microservice.Templates/).
 A registered template's version is pinned in the database, and only there. Registering it again moves it to a newer version.
 
 The generated services do not use `Factory.Sdk` yet. That is part of Phase 1 in the [roadmap](docs/roadmap.md).
@@ -39,6 +41,7 @@ factory styles
 factory new Orders --style vsca
 factory new Billing --style onion -o ./services/Billing -- --database PostgreSql --web true
 factory new Shipping --style eda -- --queue AzureServiceBus
+factory new Orders --style microservice -- --api Grpc --broker Kafka
 ```
 
 Options after `--` go to `dotnet new`. `factory styles` lists them.

@@ -188,6 +188,7 @@ internal sealed class PortalPagesTests
     [TestCase("vsca")]
     [TestCase("onion")]
     [TestCase("eda")]
+    [TestCase("microservice")]
     public async Task The_create_form_offers_each_option_of_the_style(string key)
     {
         using HttpClient client = factory.CreateClient();

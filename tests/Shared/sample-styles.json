@@ -60,6 +60,39 @@
         { "name": "--codeql", "values": "true|false", "default": "true" },
         { "name": "--agents", "values": "none|generic|claude", "default": "none" }
       ]
+    },
+    {
+      "key": "microservice",
+      "name": "Microservice",
+      "description": "Layered microservice with a choice of API, database, broker, cache, sign-in, gateway, mesh and telemetry backend, each behind an interface.",
+      "packageId": "Vercuski.Microservice.Templates",
+      "version": "1.0.0",
+      "shortName": "microservice",
+      "options": [
+        { "name": "--api", "values": "Rest|Grpc|GraphQl|None", "default": "Rest" },
+        { "name": "--data-access", "values": "EfCore|Dapper|None", "default": "EfCore" },
+        { "name": "--database", "values": "SqlServer|PostgreSql|MySql|MongoDb", "default": "SqlServer" },
+        { "name": "--broker", "values": "None|RabbitMq|Kafka|AzureServiceBus", "default": "None" },
+        { "name": "--cache", "values": "None|InMemory|Redis", "default": "None" },
+        { "name": "--workers", "values": "true|false", "default": "false" },
+        { "name": "--clients", "values": "None|Http|Grpc", "default": "None" },
+        { "name": "--auth", "values": "None|Jwt", "default": "None" },
+        { "name": "--mtls", "values": "true|false", "default": "false" },
+        { "name": "--secrets", "values": "None|AzureKeyVault|HashiCorpVault", "default": "None" },
+        { "name": "--logging", "values": "OpenTelemetry|Serilog", "default": "OpenTelemetry" },
+        { "name": "--deploy", "values": "Compose|Kubernetes", "default": "Compose" },
+        { "name": "--gateway", "values": "None|Yarp|AzureApiManagement", "default": "None" },
+        { "name": "--discovery", "values": "None|Kubernetes|Consul", "default": "None" },
+        { "name": "--mesh", "values": "None|Istio|Linkerd", "default": "None" },
+        { "name": "--telemetry", "values": "None|Grafana|PrometheusJaeger|Seq", "default": "None" },
+        { "name": "--aspire", "values": "true|false", "default": "false" },
+        { "name": "--ci", "values": "none|github", "default": "none" },
+        { "name": "--codeql", "values": "true|false", "default": "true" },
+        { "name": "--release-automation", "values": "true|false", "default": "false" },
+        { "name": "--agents", "values": "none|generic|claude", "default": "none" },
+        { "name": "--shared-packages", "values": "true|false", "default": "false" },
+        { "name": "--source-generators", "values": "true|false", "default": "false" }
+      ]
     }
   ]
 }
